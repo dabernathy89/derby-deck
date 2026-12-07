@@ -1,5 +1,7 @@
 # Derby Deck roadmap
 
+The [post-MVP user stories](post-mvp-user-stories.md) describe the volunteer workflows and open decisions for milestones 2 through 5.
+
 | Milestone | Race-day outcome | Acceptance example |
 | --- | --- | --- |
 | 1. Offline rehearsal | A volunteer prepares a sample event, records simulated or manual results in two independent races and can reopen it offline. | The same numbered car appears in both races. Main uses elapsed times and Outlaw uses places. Finishing one heat leaves the other race's active heat alone. After reconnecting, an authorized second device sees the results. |
