@@ -1,0 +1,31 @@
+{
+  "name": "derby-deck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@10.34.9",
+  "engines": { "node": "^22.22.3 || >=24.11.1" },
+  "scripts": {
+    "dev": "pnpm build && node apps/worker/dev.mjs",
+    "build": "pnpm --filter @derby-deck/web build",
+    "preview": "node apps/worker/dev.mjs",
+    "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "pnpm build && playwright test",
+    "test:release": "node tests/release/check.mjs"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/frontend-frameworks": "2.0.0-beta.87",
+    "@effect/platform-bun": "4.1.7",
+    "@effect/platform-node": "4.1.7",
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.1.7",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

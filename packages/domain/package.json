@@ -1,0 +1,14 @@
+{
+  "name": "@derby-deck/domain",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@derby-deck/timing": "workspace:*",
+    "@livestore/livestore": "0.5.1",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@livestore/adapter-web": "0.5.1"
+  }
+}

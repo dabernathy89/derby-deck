@@ -1,0 +1,46 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { livestoreDevtoolsPlugin } from '@livestore/devtools-vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig(({ command }) => ({
+  plugins: [
+    vue(),
+    ...(command === 'serve' ? [livestoreDevtoolsPlugin({ schemaPath: './src/schema.ts' })] : []),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        id: '/',
+        name: 'Derby Deck',
+        short_name: 'Derby Deck',
+        start_url: '/',
+        display: 'standalone',
+        theme_color: '#183b45',
+        background_color: '#f5f7f7',
+        icons: [192, 512].map((size) => ({
+          src: `/icon-${size}.png`,
+          sizes: `${size}x${size}`,
+          type: 'image/png',
+        })),
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,wasm,png,webmanifest,woff2}'],
+        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
+        clientsClaim: true,
+        skipWaiting: false,
+      },
+    }),
+  ],
+  optimizeDeps: {
+    exclude: ['@livestore/wa-sqlite'],
+    include: ['@livestore/adapter-web/worker', '@livestore/sync-cf/client'],
+  },
+  worker: { format: 'es' },
+  build: { target: 'es2022' },
+  server: {
+    proxy: { '/api': { target: 'http://127.0.0.1:4173', ws: true, changeOrigin: true, rewriteWsOrigin: true } },
+  },
+}))

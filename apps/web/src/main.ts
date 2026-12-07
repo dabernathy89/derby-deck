@@ -1,0 +1,17 @@
+import { createApp } from 'vue'
+import PrimeVue from 'primevue/config'
+import { createRouter, createWebHistory } from 'vue-router'
+import App from './App.vue'
+import Home from './views/Home.vue'
+import EventView from './views/EventView.vue'
+import './style.css'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', component: Home },
+    { path: '/events/:storeId', component: EventView, props: true },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+createApp(App).use(PrimeVue, { unstyled: true }).use(router).mount('#app')

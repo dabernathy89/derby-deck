@@ -1,0 +1,32 @@
+{
+  "name": "@derby-deck/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@derby-deck/domain": "workspace:*",
+    "@derby-deck/timing": "workspace:*",
+    "@livestore/adapter-web": "0.5.1",
+    "@livestore/livestore": "0.5.1",
+    "@livestore/sync-cf": "0.5.1",
+    "@livestore/wa-sqlite": "0.5.1",
+    "effect": "4.1.7",
+    "primevue": "4.5.5",
+    "vue": "3.5.47",
+    "vue-router": "4.6.5"
+  },
+  "devDependencies": {
+    "@livestore/devtools-vite": "0.5.1",
+    "@vitejs/plugin-vue": "6.1.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vite-plugin-pwa": "2.0.0",
+    "vue-tsc": "3.4.1",
+    "workbox-window": "7.4.1"
+  }
+}

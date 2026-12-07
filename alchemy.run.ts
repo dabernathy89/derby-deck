@@ -1,0 +1,39 @@
+import * as Alchemy from 'alchemy'
+import * as Cloudflare from '@alchemy.run/cloudflare'
+import * as Effect from 'effect/Effect'
+import build from './apps/worker/build-config.json' with { type: 'json' }
+
+function setting(key: string) {
+  const value = process.env[key]?.trim()
+  if (!value) throw new Error(`Set ${key} for this stage before planning or deploying.`)
+  return value
+}
+
+export default Alchemy.Stack('derby-deck', {
+  providers: Cloudflare.providers(), state: Cloudflare.state(),
+}, Effect.gen(function* () {
+  const stage = yield* Alchemy.Stage
+  const retain = Alchemy.RemovalPolicy.protect(stage === 'production' || stage === 'prod')
+  const hostname = setting('DERBY_HOSTNAME')
+  const issuer = setting('DERBY_ACCESS_ISSUER')
+  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer)) throw new Error('Use the HTTPS Cloudflare Access team origin for DERBY_ACCESS_ISSUER.')
+  const creators = setting('DERBY_CREATORS').split(',').map(email => email.trim().toLowerCase()).filter(Boolean)
+  const grants: Record<string, Record<string, 'operator' | 'viewer'>> = JSON.parse(process.env.DERBY_EVENT_GRANTS ?? '{}')
+  const allowed = [...new Set([...creators, ...Object.values(grants).flatMap(Object.keys)])]
+  const access = yield* Cloudflare.Access.Application('RaceAccess', {
+    type: 'self_hosted', domain: hostname, sessionDuration: '168h',
+    policies: [{ name: 'Race personnel', decision: 'allow', include: allowed.map(email => ({ email })) }],
+  }).pipe(retain)
+  yield* Cloudflare.Website.Vite('RaceApp', {
+    ...build,
+    memo: { include: ['**/*', '../worker/src/**', '../../packages/**'], lockfile: true },
+    workersDev: false, domain: hostname,
+    assets: { runWorkerFirst: true, notFoundHandling: 'single-page-application' },
+    observability: { enabled: true, traces: { enabled: true } },
+    env: {
+      SYNC_BACKEND: Cloudflare.DurableObject('DerbySync', { storage: 'sqlite' }),
+      ACCESS_AUD: access.aud, ACCESS_ISSUER: issuer, CREATORS: creators, EVENT_GRANTS: grants,
+    },
+  }).pipe(retain)
+  return { app: `https://${hostname}` }
+}))

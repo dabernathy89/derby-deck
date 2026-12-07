@@ -1,0 +1,36 @@
+# Architecture decisions
+
+## Event and race boundaries
+
+One Derby event owns one LiveStore store and one corresponding SQLite-backed synchronization Durable Object. The event roster identifies each racer and each numbered physical car. Race entries refer to those cars. Each race owns its active heat and chooses elapsed times or finish places. Two rooms can record different races independently. Switching between races leaves each heat where its operator left it.
+
+Timing receipts carry a heat ID, a stable receipt ID and results for occupied lanes. The same receipt can be delivered more than once. Commands validate input and deterministic materializers enforce race invariants during replay and rebasing. Examples include event-wide car numbers, eligible entries, one active heat per race and at most one accepted initial finish per heat. Corrections reference the result they supersede. Concurrent stale corrections leave the most recently accepted result intact. The rehearsal uses one timing operator per race as an operating convention.
+
+## Local persistence and synchronization
+
+Vue reads LiveStore queries and subscribes to their changes. A race action commits a versioned event on the device. The persistent web adapter writes the event log and materialized SQLite state through a local worker to origin-private storage. Device preparation requires the application shell and offline assets, including the SQLite WASM binary and both browser workers. The app checks the adapter's actual storage mode before enabling race operations. On startup, the app requests browser storage persistence when available and reports the outcome in the developer console. [Persistent storage](https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist)
+
+The app uses a thin Vue composable over the public query and subscription APIs. The available community Vue binding 0.2.3 depends on LiveStore 0.3.1. The workspace pins the LiveStore family to 0.5.1 and uses Effect 4.1.7 where required. The development build exposes the LiveStore inspector.
+
+A synchronous commit updates the screen. “Saved on this device” follows LiveStore's session-to-leader acknowledgment on the persistent adapter. Cloud confirmation uses the backend-confirmed events stream and the connection state. The same-origin official WebSocket provider owns replication, rebasing, retry and reconnection. A disconnected station can keep recording. Opening another event changes stores. [Syncing](https://docs.livestore.dev/building-with-livestore/syncing/) · [Cloudflare provider](https://docs.livestore.dev/sync-providers/cloudflare/)
+
+Workbox precaches the application shell and serves offline navigation at event URLs. Authentication and sync endpoints stay outside navigation fallback. Updates wait for existing windows to close. Retain historical event definitions when evolving the schema, introduce new versions for incompatible payloads, and exercise replay against saved event histories before release. Unknown event versions fail closed so operators can update the app before working with incompatible data.
+
+## Access and device trust
+
+Cloudflare Access protects the private hostname. The Worker checks the signed assertion and resolves the authenticated user's role for the requested event. Configured creators generate event IDs offline using a prepared namespace and a random UUID. That namespace lets the server verify creation rights when the new event first connects. Other personnel need explicit event grants. A viewer can read a granted event and the backend rejects writes. Local creation, recording and correction can continue through a cloud session expiry. Sign-in takes place separately from the active race screen.
+
+Derby Deck keeps device permissions and a list of previously opened events in small OPFS files. It waits for the grant to be written before enabling offline use. The event log remains the source of race records. The prepared OS account and browser profile are trusted with their cached records and offline permissions. Someone who controls that profile can read its local files. Cloud access changes take effect on the server and reach disconnected devices after reconnection. Keep shared displays off private operator profiles. Cloud grants are managed outside the event log. The development emulator uses a separate test-only Worker entry. [Cloud configuration](backend.md)
+
+## Recovery
+
+- **A device is unavailable.** Open the event link on an authorized replacement device. Check the recorded heats. Enter an absent result manually from the timer or rerun that heat. A previously prepared spare can reopen the records it received before connectivity was lost.
+- **The cloud is unavailable.** Continue in the prepared profile. Check the local save indication before clearing the track. When the connection returns, the official provider sends pending events. An authorized second device can confirm receipt.
+- **Cloud history was replaced.** The worker configures LiveStore's backend identity mismatch policy to retain local records. Keep the original device, browser profile and event URL together. An administrator can restore the original upstream history, including its identity, then reopen the event and verify the outstanding heats on a second device. The automated test exercises this procedure using two independent emulator storage directories. If that history is unavailable, preserve the original profile for recovery and compare the recorded results before starting a replacement event.
+- **Backup.** Synced results can be recovered by reopening the event against its original cloud store. For independent device backup, close the browser cleanly and preserve the complete event-bearing browser profile with the normal device backup. Preserve a copy before attempting recovery. LiveStore 0.5.1 includes an internal developer export of its SQLite event log. The user-facing app has no supported portable import of that file. A materialized table export alone omits the replication history and any information needed to reconcile pending changes. Exercise restoration on a copy before relying on an independent backup.
+
+## Timer boundary
+
+The timing interface and simulator live in a small TypeScript package. The UI subscribes to receipts and commits events. Materializers have no hardware or network side effects. Replaying a heat can never command a timer.
+
+An ordinary browser app can use suitable HTTP or WebSocket endpoints. Raw TCP requires a different runtime or a local bridge. A physical timer integration also needs to account for secure contexts, certificates, origin policy and local-network permission. Select its transport after the external timer service is specified. Communication with the timer must continue with the cloud offline. [Local network permissions](https://developer.chrome.com/blog/local-network-access) · [Direct sockets](https://developer.chrome.com/docs/iwa/direct-sockets)

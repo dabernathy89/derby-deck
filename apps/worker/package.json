@@ -1,0 +1,19 @@
+{
+  "name": "@derby-deck/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@derby-deck/domain": "workspace:*",
+    "@livestore/sync-cf": "0.5.1",
+    "jose": "6.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20251118.0",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0"
+  }
+}
