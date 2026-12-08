@@ -1,3 +1,6 @@
+import { awardConfirmed, awardConfirmations } from './award-schema'
+import { projectConfirmation } from './awards'
+import { resultsExported, resultExports } from './export-schema'
 import { resultsReceived, resultReceipts } from './receipt'
 import {
   Events, Schema, State, makeSchema,
@@ -21,6 +24,8 @@ const results = Schema.Array(laneResult).check(Schema.isMinLength(1), Schema.isM
 const finishFields = { id, heatId: id, source, lanes: results }
 
 export const events = {
+  awardConfirmed,
+  resultsExported,
   resultsReceived,
   ...prepEvents,
   ...scheduleEvents,
@@ -41,6 +46,8 @@ export const events = {
 
 const pk = () => sql.text({ primaryKey: true })
 export const tables = {
+  awardConfirmations,
+  resultExports,
   resultReceipts,
   ...prepTables,
   raceSchedules,
@@ -137,6 +144,9 @@ export function raceEditProblem(query: MaterializerContextQuery, next: typeof pr
 }
 
 const materializers = sql.materializers(events, {
+  'v1.AwardGroupConfirmed': (fact, { query }) => projectConfirmation(query, fact),
+  'v1.ResultsExported': (record,{query}) => query(tables.races.where({id:record.raceId}).first())
+    ? resultExports.insert(record).onConflict('id','ignore') : [],
   'v1.ResultsReceived': ({clientId,runIds}, {query}) => runIds.filter(id=>query(tables.runs.where({id}).first()))
     .map(runId=>resultReceipts.insert({clientId,runId}).onConflict(['clientId','runId'],'ignore')),
   ...preparationMaterializers,

@@ -15,7 +15,9 @@
     "@livestore/livestore": "0.5.1",
     "@livestore/sync-cf": "0.5.1",
     "@livestore/wa-sqlite": "0.5.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "effect": "4.1.7",
+    "pdf-lib": "1.17.1",
     "primevue": "4.5.5",
     "vue": "3.5.47",
     "vue-router": "4.6.5"

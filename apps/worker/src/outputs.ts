@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import type { DisplayAssignment, DisplayFrame, DisplayInfo, ScreenState } from '@derby-deck/domain'
+import type { DisplayAssignment, DisplayFrame, DisplayInfo, ScreenState, FamilyPage, FamilyRow, PublicationInfo } from '@derby-deck/domain'
 
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 const pairingLifetime = 15 * 60_000
@@ -9,6 +9,14 @@ const success = <T>(value: T) => ({ ok:true as const, value })
 interface DisplayRecord extends Record<string, string | number | null> {
   id:string; name:string | null; code:string | null; assignment:string | null; assignmentVersion:number
   revision:number; lastSeen:number; updatedAt:number | null; metadata:string | null
+}
+interface PublicationRecord extends Record<string,string|number|null> {
+  raceId:string; version:number; publishedAt:number|null; fields:string|null; sourceRevision:string|null; eventName:string|null; raceName:string|null
+}
+type PublicationStatus = Omit<PublicationInfo,'url'>
+function publicationInfo(row?:PublicationRecord): PublicationStatus {
+  return {version:row?.version ?? 0,publishedAt:row?.publishedAt ?? null,fields:row?.fields ? JSON.parse(row.fields) : null,
+    sourceRevision:row?.sourceRevision ?? null}
 }
 function info(row: DisplayRecord): DisplayInfo {
   return { id:row.id, name:row.name!, assignment:row.assignment ? JSON.parse(row.assignment) : null,
@@ -31,7 +39,49 @@ export class EventOutputs extends DurableObject<unknown> {
       CREATE TABLE IF NOT EXISTS display_rows (
         displayId TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(displayId,position)
       );
+      CREATE TABLE IF NOT EXISTS publications (
+        raceId TEXT PRIMARY KEY, version INTEGER NOT NULL, publishedAt INTEGER, fields TEXT, sourceRevision TEXT,
+        eventName TEXT, raceName TEXT
+      );
+      CREATE TABLE IF NOT EXISTS family_rows (
+        raceId TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(raceId,position)
+      );
     `)
+  }
+  publicationStatus(raceId: string) {
+    const row = this.ctx.storage.sql.exec<PublicationRecord>('SELECT * FROM publications WHERE raceId = ?',raceId).toArray()[0]
+    return success(publicationInfo(row))
+  }
+  publish(raceId:string, version:number, sourceRevision:string, page:FamilyPage) {
+    const sql = this.ctx.storage.sql
+    return this.ctx.storage.transactionSync(() => {
+      if (this.publicationStatus(raceId).value.version !== version) return fail(409,'Published results changed. Refresh the preview and try again.')
+      sql.exec(`INSERT INTO publications(raceId,version,publishedAt,fields,sourceRevision,eventName,raceName)
+        VALUES (?,?,?,?,?,?,?) ON CONFLICT(raceId) DO UPDATE SET version=excluded.version,publishedAt=excluded.publishedAt,
+        fields=excluded.fields,sourceRevision=excluded.sourceRevision,eventName=excluded.eventName,raceName=excluded.raceName`,
+        raceId,version + 1,Date.now(),JSON.stringify(page.fields),sourceRevision,page.eventName,page.raceName)
+      sql.exec('DELETE FROM family_rows WHERE raceId = ?',raceId)
+      for (const [index,row] of page.rows.entries()) sql.exec('INSERT INTO family_rows VALUES (?,?,?)',raceId,index,JSON.stringify(row))
+      return this.publicationStatus(raceId)
+    })
+  }
+  withdraw(raceId:string, version:number) {
+    const sql = this.ctx.storage.sql
+    return this.ctx.storage.transactionSync(() => {
+      const current = this.publicationStatus(raceId).value
+      if (current.version !== version) return fail(409,'Published results changed. Review the current publication before withdrawing.')
+      if (current.publishedAt === null) return success(current)
+      sql.exec('DELETE FROM family_rows WHERE raceId = ?',raceId)
+      sql.exec(`UPDATE publications SET version=version+1,publishedAt=NULL,sourceRevision=NULL,eventName=NULL,raceName=NULL WHERE raceId=?`,raceId)
+      return this.publicationStatus(raceId)
+    })
+  }
+  familyPage(raceId:string) {
+    const sql = this.ctx.storage.sql
+    const published = sql.exec<PublicationRecord>('SELECT * FROM publications WHERE raceId = ? AND publishedAt IS NOT NULL', raceId).toArray()[0]
+    if (!published) return fail(404,'Results for this race are not published.')
+    const rows:FamilyRow[] = sql.exec<{data:string}>('SELECT data FROM family_rows WHERE raceId = ? ORDER BY position',raceId).toArray().map(row => JSON.parse(row.data))
+    return success({eventName:published.eventName!,raceName:published.raceName!,fields:JSON.parse(published.fields!),rows})
   }
   async openScreen() {
     const token = crypto.randomUUID() + crypto.randomUUID()

@@ -1,6 +1,10 @@
 import { Schema } from '@livestore/livestore'
 import { displayName, identifier, photoValue, positiveInt } from './preparation-schema'
 
+export const outputByteLimit = 16 * 1024 * 1024
+export const displayTooLarge = 'The display exceeds the 16 MiB limit. Choose standings for one den or show On deck.'
+export const publicationTooLarge = 'These results exceed the 16 MiB limit. Turn off car photos or select fewer fields, then publish again.'
+
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const label = Schema.String.check(Schema.isMaxLength(256))
 export const displayAssignment = Schema.Struct({

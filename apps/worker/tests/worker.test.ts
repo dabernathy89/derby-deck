@@ -77,6 +77,9 @@ describe('Cloudflare Access and the synchronization Worker', () => {
     const frame = {raceName:'Main',group:'',heatNumber:2,finishedHeats:0,totalHeats:6,state:'racing',
       rows:[{number:11,racer:'Avery',car:'Blue',den:'Wolves',photo:null,lane:1,place:null,score:null,tie:false}]}
     const snapshot = controls + '/' + paired.id + '/snapshot'
+    const tooManyPhotos = await send(snapshot,'PUT',{version:1,revision:15,frame:'a'.repeat(16 * 1024 * 1024)})
+    expect(tooManyPhotos.status).toBe(413)
+    expect(await tooManyPhotos.text()).toContain('standings for one den')
     expect((await send(snapshot,'PUT',{version:1,revision:15,frame:{...frame,rows:[{...frame.rows[0],weightOz:4.95}]}})).status).toBe(400)
     expect((await send(snapshot,'PUT',{version:1,revision:15,frame})).status).toBe(200)
     expect((await send(snapshot,'PUT',{version:1,revision:12,frame:{...frame,raceName:'Previous'}})).status).toBe(200)
@@ -89,6 +92,38 @@ describe('Cloudflare Access and the synchronization Worker', () => {
     expect(changed.status).toBe(200)
     expect((await send(snapshot,'PUT',{version:1,revision:20,frame})).status).toBe(409)
     expect(await (await state(opened.token)).json()).toMatchObject({assignment:{raceId:'outlaw'},frame:null})
+  })
+  it('publishes only permitted family fields and withdraws the snapshot across an object restart', async () => {
+    const control = 'https://private.derby.test/api/events/' + storeId + '/publications/main'
+    const publicUrl = 'https://screens.derby.test/api/family/' + storeId + '/main'
+    const jwt = await assertion(operator)
+    const auth = {'Cf-Access-Jwt-Assertion':jwt,'Content-Type':'application/json'}
+    const publish = (input:unknown, token = jwt) => app.dispatchFetch(control,{method:'PUT',
+      headers:{...auth,'Cf-Access-Jwt-Assertion':token},body:JSON.stringify(input)})
+    const fields = {place:true,number:false,photo:false,name:'initial',den:false,score:false}
+    const entries = [{place:1,number:27,racer:'Jamie Allen Smith',den:'Den 19',photo:'data:image/jpeg;base64,YQ==',score:'3.1234'}]
+    const draft = {version:0,sourceRevision:'run-one',eventName:'District',raceName:'Main',fields,entries}
+    expect((await app.dispatchFetch(publicUrl)).status).toBe(404)
+    expect((await publish(draft, await assertion(viewer))).status).toBe(403)
+    const tooManyPhotos = await publish({...draft,entries:'a'.repeat(16 * 1024 * 1024)})
+    expect(tooManyPhotos.status).toBe(413)
+    expect(await tooManyPhotos.text()).toContain('Turn off car photos')
+    expect((await publish(draft)).status).toBe(200)
+    const page = await app.dispatchFetch(publicUrl)
+    expect(page.headers.get('Cache-Control')).toBe('no-store')
+    const raw = await page.text()
+    expect(JSON.parse(raw).rows).toEqual([{place:1,name:'Jamie S.'}])
+    for (const privateValue of ['Smith','Allen','Den 19','3.1234','image/jpeg','run-one']) expect(raw).not.toContain(privateValue)
+    // An outdated browser cannot overwrite a new publication or republish a withdrawn page.
+    expect((await publish(draft)).status).toBe(409)
+    expect((await publish({...draft,version:1,sourceRevision:'corrected',fields:{...fields,name:'none',score:true}})).status).toBe(200)
+    expect(await (await app.dispatchFetch(publicUrl)).json()).toMatchObject({rows:[{place:1,score:'3.1234'}]})
+    expect((await app.dispatchFetch(control,{method:'DELETE',headers:auth,body:JSON.stringify({version:1})})).status).toBe(409)
+    expect((await app.dispatchFetch(control,{method:'DELETE',headers:auth,body:JSON.stringify({version:2})})).status).toBe(200)
+    await app.unsafeEvictDurableObject('derby-deck-local','EventOutputs',{name:storeId})
+    expect((await app.dispatchFetch(publicUrl)).status).toBe(404)
+    expect((await publish({...draft,version:2})).status).toBe(409)
+    expect((await app.dispatchFetch(control.replace('private.derby.test','screens.derby.test'),{headers:auth})).status).toBe(404)
   })
   it('enforces event membership when upgrading a WebSocket', async () => {
     const otherStore = storeId.slice(0, 33) + crypto.randomUUID()

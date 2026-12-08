@@ -7,7 +7,7 @@ import {
 import { useTrackTimer } from '../track-timer'
 import { useRows } from '../store'
 import { messageFor, useRoster } from '../roster'
-import { seconds, showDate, type CrewLane } from '../race-results'
+import { scoringNames, seconds, showDate, type CrewLane } from '../race-results'
 import CrewCar from '../components/race/CrewCar.vue'
 import ScheduleReview from '../components/race/ScheduleReview.vue'
 import ResultForm from '../components/race/ResultForm.vue'
@@ -50,7 +50,6 @@ const deck = computed(() => current.value && heats.value.find(item => item.statu
 const history = computed(() => heats.value.filter(item => item.status === 'finished').reverse())
 const lastResult = computed(() => history.value[0])
 const conflicts = computed(() => history.value.filter(item => item.conflicted))
-const scoreNames = { average:'Average of all heats', 'drop-slowest':'Average after dropping the slowest heat', fastest:'Single fastest heat' }
 const page = ref<'race'|'schedule'|'timer'|'record'|'editor'|'rerun'>('race')
 const editingId = ref('')
 const kind = ref<'initial'|'correction'|'rerun'>('initial')
@@ -122,7 +121,7 @@ function choose(resultId:string,expectedId:string) {
 
 <template>
   <div v-if="race" class="prep-workspace track-race">
-    <div class="section-heading race-heading"><div><p class="muted">Race</p><h1>{{ race.name }}</h1><p>{{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ scoreNames[race.scoring] }} · {{ heats.length }} heats</p></div>
+    <div class="section-heading race-heading"><div><p class="muted">Race</p><h1>{{ race.name }}</h1><p>{{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ scoringNames[race.scoring] }} · {{ heats.length }} heats</p></div>
       <div class="actions"><button class="secondary" aria-label="Test timer" @click="open('timer')">{{ timerName }} {{ timer.status.value }}</button><button class="secondary" @click="open('schedule')">Schedule</button></div>
     </div>
     <p v-if="failure" class="notice" role="alert">{{ failure }}</p><p v-if="message" class="race-saved" role="status">{{ message }} {{ savedLocally ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>

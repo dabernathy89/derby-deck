@@ -2,13 +2,14 @@ import { expect, test } from './fixture'
 import { button, field, openRace, prepareMeet } from './meet-workflow'
 
 test('two operators race simultaneously, recover a missing finish on the spare, and choose between both offline results', async ({page,browser,meet})=>{
-  const url=await prepareMeet(page,meet)
+  const url=await prepareMeet(page,meet,'Cafeteria')
   for(const name of ['Outlaw','Main']) {
     await openRace(page,name)
     await button(page,'Generate schedule').click()
     await button(page,'Start racing').click()
   }
   await button(page,'Test timer').click()
+  await expect(page.getByText(/^Gym ·/)).toBeVisible()
   await button(page,'Test lanes').click()
   await expect(page.getByText('Reporting',{exact:true}).first()).toBeVisible()
   await button(page,'Done').click()
@@ -17,6 +18,9 @@ test('two operators race simultaneously, recover a missing finish on the spare, 
     const other=await spare.newPage()
     await other.goto(url)
     await openRace(other,'Outlaw')
+    await button(other,'Test timer').click()
+    await expect(other.getByText(/^Cafeteria ·/)).toBeVisible()
+    await button(other,'Done').click()
     await button(other,'Simulate finish').click()
     await openRace(other,'Main')
     await expect(button(other,'Enter results by hand')).toBeVisible()

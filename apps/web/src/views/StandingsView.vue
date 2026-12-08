@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { raceStandings, standingsData$, tables, type DerbyStore, type Standing } from '@derby-deck/domain'
 import { useRows } from '../store'
-import { seconds, showDate } from '../race-results'
+import { scoringNames, seconds, showDate } from '../race-results'
 import CarPhoto from '../components/CarPhoto.vue'
 
 const props = defineProps<{ store: DerbyStore; raceId?: string }>()
@@ -18,7 +18,6 @@ const detailTitle = ref<HTMLElement>()
 let returnTo: HTMLElement | null = null
 const standings = computed(() => raceStandings(data.value, race.value?.id ?? '', denId.value))
 const selected = computed(() => standings.value.rows.find(row => row.carId === carId.value))
-const methods = { average: 'Average of all heats', 'drop-slowest': 'Average after dropping the slowest heat', fastest: 'Single fastest heat' }
 const scoreColumn = computed(() => race.value?.mode === 'place' ? 'Points' : race.value?.scoring === 'fastest' ? 'Fastest' : 'Average')
 const denOptions = computed(() => data.value.dens.map(den => ({ ...den,
   label: [data.value.packs.find(pack => pack.id === den.packId)?.name, den.name].filter(Boolean).join(' · '),
@@ -68,7 +67,7 @@ const history = computed(() => {
   <header class="workspace-title"><p class="muted">{{ selected && race ? 'Standings · ' + race.name : 'Results' }}</p>
     <h1 ref="detailTitle" tabindex="-1">{{ selected ? '#' + selected.number + ' ' + selected.carName : 'Standings' }}</h1>
     <p v-if="selected">{{ selected.racerName }} · {{ [selected.packName, selected.denName].filter(Boolean).join(' · ') || 'No den assigned' }}</p>
-    <p v-else-if="race">{{ race.name }} · {{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ methods[race.scoring] }}</p>
+    <p v-else-if="race">{{ race.name }} · {{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ scoringNames[race.scoring] }}</p>
   </header>
   <section v-if="!race" class="card">No races created. Add a race in event setup to view standings.</section>
   <template v-else-if="selected">

@@ -58,6 +58,9 @@ export const prepTables = {
   racers: sql.table({ name: 'racers', columns: {
     id: pk(), name: sql.text(), denId: sql.text({ nullable: true }), rosterKey: sql.text({ nullable: true }),
   }, indexes: [{ name: 'racers_by_den', columns: ['denId'] }] }),
+  checkInConflicts: sql.table({ name: 'check_in_conflicts', columns: {
+    carId: pk(), requestedNumber: sql.integer(), holderCarId: sql.text(), pendingRaceIds: sql.json({ schema: Schema.Array(identifier), default: [] }),
+  } }),
   cars: sql.table({ name: 'cars', columns: {
     id: pk(), racerId: sql.text(), name: sql.text(), number: sql.integer({ nullable: true }), description: sql.text({ default: '' }),
     photo: sql.text({ nullable: true }), weightOz: sql.real({ nullable: true }), rosterKey: sql.text({ nullable: true }),
@@ -82,4 +85,15 @@ export function settingsProblem(query: MaterializerContextQuery, values: RaceSet
   if (values.trackId !== null && !query(prepTables.tracks.where({ id: values.trackId }).first())) return 'Choose an event track.'
   const denIds = new Set(query(prepTables.dens).map(den => den.id))
   if (Object.keys(values.denOverrides).some(id => !denIds.has(id))) return 'Choose an event den for each award limit.'
+}
+
+/** A late entry replayed after a number collision stays a request. The clerk
+ * reviews it against the current schedule when assigning a replacement number. */
+export function retainPendingEntry(query: MaterializerContextQuery, carId: string, raceId: string, withdrawn: boolean) {
+  const conflict = query(prepTables.checkInConflicts.where({ carId }).first())
+  if (!conflict || !query(prepTables.races.where({ id: raceId }).first())) return []
+  const pending = new Set(conflict.pendingRaceIds)
+  if (withdrawn) pending.delete(raceId)
+  else pending.add(raceId)
+  return [prepTables.checkInConflicts.update({ pendingRaceIds: [...pending] }).where({ carId })]
 }

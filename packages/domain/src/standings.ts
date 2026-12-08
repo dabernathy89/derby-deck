@@ -48,7 +48,7 @@ function compareCars(a: Standing, b: Standing) {
   return (a.score ?? Infinity) - (b.score ?? Infinity) || byName.compare(familyName(a.racerName), familyName(b.racerName)) ||
     byName.compare(a.racerName, b.racerName) || a.number - b.number || byName.compare(a.carId, b.carId)
 }
-function rank(rows: Standing[]) {
+export function rankStandings(rows: Standing[]) {
   for (let start = 0; start < rows.length;) {
     let end = start + 1
     while (end < rows.length && rows[end]!.score === rows[start]!.score) end++
@@ -98,10 +98,10 @@ export function raceStandings(data: StandingsData, raceId: string, denId?: strin
       denId: person.denId, denName: den?.name ?? '', packId: pack?.id ?? null, packName: pack?.name ?? '',
       heats: values.length, place: null, overallPlace: null, tied: false, ...scoreResults(values, race.mode, race.scoring, race.precision, laneCount) })
   }
-  rank(rows.sort(compareCars))
+  rankStandings(rows.sort(compareCars))
   for (const row of rows) row.overallPlace = row.place
   const finishedHeats = heats.filter(heat => !!heat.resultId).length
   const conflicts = heats.filter(heat => heat.conflicted).length
-  return { rows: denId ? rank(rows.filter(row => row.denId === denId)) : rows, totalHeats: heats.length, finishedHeats, conflicts,
+  return { rows: denId ? rankStandings(rows.filter(row => row.denId === denId)) : rows, totalHeats: heats.length, finishedHeats, conflicts,
     provisional: !heats.length || finishedHeats < heats.length || conflicts > 0 }
 }

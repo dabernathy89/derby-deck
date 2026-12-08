@@ -6,7 +6,7 @@ import { messageFor, useRoster } from '../roster'
 import { useRows } from '../store'
 import '../roster.css'
 
-const props = defineProps<{ store: DerbyStore; writable: boolean }>()
+const props = defineProps<{ store: DerbyStore; writable: boolean; presenterError?: string }>()
 const races = useRows(props.store, tables.races)
 const { denOptions } = useRoster(props.store)
 const devices = ref<DisplayInfo[]>([])
@@ -90,14 +90,15 @@ async function submit() {
 
 <template>
   <div class="prep-workspace">
+    <p v-if="presenterError" class="notice" role="status">{{ presenterError }}</p>
     <p v-if="!online" role="status" class="notice">Display status is unavailable. Reconnect to update displays. <button class="text-button" @click="refresh">Retry</button></p>
     <p v-if="error" class="notice" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="view === 'list'">
-      <div class="section-heading"><div><p class="muted">Show</p><h1>Displays</h1><p>{{ devices.length }} {{ devices.length === 1 ? 'display' : 'displays' }}</p></div>
+      <div class="section-heading"><div><p class="muted">Show</p><h1>Displays</h1><p>{{ online && !loading ? (devices.length + (devices.length === 1 ? ' display' : ' displays')) : '' }}</p></div>
         <div class="actions"><a v-if="screenUrl" :href="screenUrl" target="_blank" rel="noopener">Display link</a><button v-if="writable" class="primary" @click="create">Add display</button></div></div>
       <p v-if="loading" role="status">Loading displays…</p>
-      <section v-else-if="!devices.length" class="card"><h2>No displays paired</h2><p>Open the display link on the TV or projector to get its code.</p></section>
-      <div v-else class="card prep-table-scroll"><table><thead><tr><th>Display</th><th>Race</th><th>Showing</th><th>Connection</th><th>Assignment</th></tr></thead>
+      <section v-else-if="online && !devices.length" class="card"><h2>No displays paired</h2><p>Open the display link on the TV or projector to get its code.</p></section>
+      <div v-else-if="devices.length" class="card prep-table-scroll"><table><thead><tr><th>Display</th><th>Race</th><th>Showing</th><th>Connection</th><th>Assignment</th></tr></thead>
         <tbody><tr v-for="device in devices" :key="device.id"><th scope="row">{{ device.name }}</th><td>{{ races.find(race => race.id === device.assignment?.raceId)?.name || '—' }}</td><td>{{ label(device.assignment) }}</td>
           <td><span class="state-chip" :class="{checked:device.connected && online}">{{ online ? (device.connected ? 'Connected' : 'Disconnected') : 'Unknown' }}</span><small>{{ device.connected ? 'Last connected' : 'Not connected since' }} {{ seen(device.lastSeen) }}</small></td>
           <td><button v-if="writable" class="secondary" :aria-label="'Change ' + device.name" @click="change(device)">Change</button><span v-else>View only</span></td></tr></tbody></table>
@@ -111,7 +112,7 @@ async function submit() {
       </form>
     </section>
     <section v-else-if="selected" class="card display-form"><p class="muted">Show · Displays</p><h1>{{ selected.name }}</h1>
-      <p>{{ devices.find(row => row.id === selected?.id)?.connected ? 'Connected' : 'Disconnected' }}</p>
+      <p>{{ online ? (devices.find(row => row.id === selected?.id)?.connected ? 'Connected' : 'Disconnected') : 'Connection unknown' }}</p>
       <form @submit.prevent="submit"><label for="display-race">Race</label><select id="display-race" v-model="raceId" required><option value="" disabled>Choose a race</option><option v-for="race in races" :key="race.id" :value="race.id">{{ race.name }}</option></select>
         <fieldset><legend>Show</legend><div class="row-choices"><label class="inline-check"><input v-model="content" type="radio" value="on-deck" />On deck</label><label class="inline-check"><input v-model="content" type="radio" value="standings" />Standings</label></div></fieldset>
         <div v-if="content === 'standings'" class="field"><label for="standings-den">Standings for</label><select id="standings-den" v-model="denId"><option value="">All cars</option><option v-for="den in denOptions" :key="den.id" :value="den.id">{{ den.label }}</option></select></div>

@@ -13,6 +13,7 @@ const emit = defineEmits<{ changed: [] }>()
 const { roster } = useRoster(props.store)
 const races = useRows(props.store, tables.races)
 const entries = useRows(props.store, tables.entries)
+const numberConflicts = useRows(props.store, tables.checkInConflicts)
 const filter = ref<'expected' | 'checked' | 'all'>('expected')
 const filters = [{ id: 'expected', name: 'Not checked in' }, { id: 'checked', name: 'Checked in' }, { id: 'all', name: 'All' }] as const
 const search = ref('')
@@ -23,7 +24,20 @@ const photo = ref<string | null>(null)
 const photoBusy = ref(false)
 const raceIds = ref<string[]>([])
 let initialIds: string[] = []
-const status = ref('')
+const saved = ref<{ carId: string; number: number } | null>(null)
+const status = computed(() => {
+  const latest = saved.value
+  const car = latest && roster.value.find(car => car.id === latest.carId && car.number === latest.number)
+  return car ? `${car.name} checked in as #${car.number}.` : ''
+})
+const unresolved = computed(() => {
+  const cars = new Map(roster.value.map(car => [car.id, car]))
+  return numberConflicts.value.flatMap(issue => {
+    const car = cars.get(issue.carId), holder = cars.get(issue.holderCarId)
+    return car && holder ? [{ ...issue, car, holder }] : []
+  })
+})
+const selectedIssue = computed(() => unresolved.value.find(issue => issue.carId === selectedId.value))
 const error = ref('')
 const preview = ref<ReturnType<typeof previewEntryChange>[]>([])
 const searchField = ref<HTMLInputElement>()
@@ -48,13 +62,14 @@ const nextNumber = computed(() => {
 async function open(car: typeof roster.value[number]) {
   preview.value = []
   selectedId.value = car.id
-  number.value = car.number ?? nextCarNumber(props.store)
+  const issue = unresolved.value.find(row => row.carId === car.id)
+  number.value = car.number ?? issue?.requestedNumber ?? nextCarNumber(props.store)
   weight.value = car.weightOz ?? ''
   photo.value = car.photo
   photoBusy.value = false
   initialIds = entries.value.filter(entry => entry.carId === car.id && !entry.withdrawn).map(entry => entry.raceId)
-  raceIds.value = [...initialIds]
-  status.value = ''
+  raceIds.value = [...new Set([...initialIds, ...(issue?.pendingRaceIds ?? [])])]
+  saved.value = null
   error.value = ''
   await nextTick()
   detailTitle.value?.focus()
@@ -84,7 +99,7 @@ async function save() {
     checkInCar(props.store, car.id, { number: number.value, weightOz: weight.value === '' ? null : weight.value, photo: photo.value })
     for (const plan of plans) applyEntryChange(props.store, plan)
     emit('changed')
-    status.value = car.name + ' checked in as #' + number.value + '.'
+    saved.value = { carId: car.id, number: number.value }
     await close()
   } catch (cause) { error.value = messageFor(cause) }
 }
@@ -95,6 +110,13 @@ async function save() {
     <template v-if="!selected">
       <div><h1>Check-in</h1><p class="muted">{{ counts.checked }} of {{ counts.all }} cars checked in</p></div>
       <p v-if="status" role="status">{{ status }}</p>
+      <section v-if="unresolved.length" class="card" aria-label="Car number conflicts">
+        <h2>Car number conflicts</h2>
+        <ul class="prep-list"><li v-for="issue in unresolved" :key="issue.carId" class="prep-record">
+          <div class="row-detail"><strong>{{ issue.car.name }} · {{ issue.car.racer.name }}</strong><span>#{{ issue.requestedNumber }} was assigned to {{ issue.holder.name }} ({{ issue.holder.racer.name }}).</span></div>
+          <button class="secondary" :aria-label="'Review number for ' + issue.car.name" @click="open(issue.car)">Review number</button>
+        </li></ul>
+      </section>
       <section class="card">
         <div class="field"><label for="arrival-search">Search cars</label><input id="arrival-search" ref="searchField" v-model="search" type="search" placeholder="Racer or car name" /></div>
         <div class="prep-tabs" aria-label="Check-in status"><button v-for="item in filters" :key="item.id" :aria-pressed="filter === item.id" @click="filter = item.id">{{ item.name }} ({{ counts[item.id] }})</button></div>
@@ -112,6 +134,7 @@ async function save() {
       <div class="section-heading"><div><p class="muted">Check-in</p><h1 ref="detailTitle" tabindex="-1">{{ selected.name }}</h1><p>{{ selected.racer.name }} · {{ selected.racer.group }}</p></div>
         <button class="text-button" @click="close">Back to check-in</button>
       </div>
+      <p v-if="selectedIssue" class="notice" role="alert">Two stations selected #{{ selectedIssue.requestedNumber }}. It belongs to {{ selectedIssue.holder.name }} ({{ selectedIssue.holder.racer.name }}). {{ writable ? 'Choose a free number for ' + selectedIssue.car.name + ' and update its physical label.' : 'Ask a check-in clerk to assign a free number to ' + selectedIssue.car.name + '.' }}</p>
       <p v-if="selected.description">{{ selected.description }}</p>
       <EntryImpactReview v-if="preview.length && writable" :previews="preview" :store="store" @cancel="preview = []" @confirm="save" />
       <p v-if="preview.length && error" role="alert" class="notice">{{ error }}</p>

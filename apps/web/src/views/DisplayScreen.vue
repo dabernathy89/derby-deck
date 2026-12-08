@@ -123,7 +123,7 @@ onScopeDispose(() => {
             <span class="tv-stand-number">#{{ row.number }}</span><div><b>{{ row.racer }}</b><small>{{ frame.group ? row.car : row.den }}</small></div>
             <span v-if="row.tie" class="tv-tie">Tie</span><strong class="tv-score">{{ row.score }}</strong></li>
         </ol>
-        <p v-else class="tv-empty">{{ frame.state === 'finished' && !standings ? 'All ' + frame.totalHeats + ' heats have run' : standings ? 'No results recorded for this group' : 'No heat on deck · Between heats' }}</p>
+        <p v-else class="tv-empty">{{ frame.state === 'finished' && !standings ? 'All ' + frame.totalHeats + ' heats have run' : standings ? 'No results recorded for this group' : frame.state === 'racing' ? 'No heat on deck · Final heat racing' : 'No heat on deck · Between heats' }}</p>
       </template>
       <div v-else class="tv-empty"><h1>{{ device.assignment ? 'Waiting for race information' : 'Waiting for assignment' }}</h1></div>
     </template>

@@ -11,20 +11,23 @@ export async function openRace(page:Page, name:string) {
 }
 
 /** Set up a small race through the same entry points a pack volunteer uses. */
-export async function prepareMeet(page:Page,meet:LocalMeet) {
+export async function prepareMeet(page:Page,meet:LocalMeet,secondTrackName?:string) {
   await openHome(page,meet)
   await field(page,'Event name').fill('Pack race day')
   await button(page,'Create event').click()
   await expect(page.getByTestId('event-title')).toHaveText('Pack race day')
   const url=page.url()
-  await button(page,'Add track').click()
-  await field(page,'Track name').fill('Gym')
-  await field(page,'Number of lanes').fill('2')
-  await button(page,'Save track').click()
+  for (const name of secondTrackName ? ['Gym',secondTrackName] : ['Gym']) {
+    await button(page,'Add track').click()
+    await field(page,'Track name').fill(name)
+    await field(page,'Number of lanes').fill('2')
+    await button(page,'Save track').click()
+  }
   for(const [name,mode] of [['Main','time'],['Outlaw','place']] as const) {
     await button(page,'Add race').click()
     await field(page,'Race name').fill(name)
     await field(page,'Result format').selectOption(mode)
+    await field(page,'Track').selectOption({label:name === 'Outlaw' && secondTrackName ? secondTrackName : 'Gym'})
     await field(page,'Decimal places').selectOption('4')
     await button(page,'Save race').click()
   }

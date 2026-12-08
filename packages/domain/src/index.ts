@@ -9,6 +9,7 @@ export type DerbyStore = Store<typeof schema>
 export * from './preparation'
 export * from './schedule'
 export * from './standings'
+export * from './awards'
 export * from './runs'
 import { trimName } from './preparation'
 
@@ -85,3 +86,6 @@ export function correctFinish(store: DerbyStore, finish: Finish) {
   saveFinish(store, finish, true)
 }
 export * from './display'
+export * from './family'
+
+export type { ExportGroup, ExportFormat } from './export-schema'

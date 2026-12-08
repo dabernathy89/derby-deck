@@ -1,7 +1,7 @@
 import { CfDeclare, handleSyncRequest, matchSyncRequest, type CfTypes } from '@livestore/sync-cf/cf-worker'
 import { roleFor, storeIdPattern, type Identity, type PolicyBindings } from './auth'
 import { accessHeaders } from './permissions'
-import { displayAdmin, publicAsset, screenApi } from './output-routes'
+import { displayAdmin, familyApi, publicationAdmin, publicAsset, screenApi } from './output-routes'
 import type { EventOutputs } from './outputs'
 
 export interface Env extends PolicyBindings {
@@ -19,9 +19,11 @@ export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false
       const plain = (message: string, status: number) => new CfDeclare.Response(message, { status, headers: { 'Cache-Control': 'no-store' } })
       const publicHost = !!env.PUBLIC_HOSTNAME && url.hostname === env.PUBLIC_HOSTNAME
       const screenPath = url.pathname.startsWith('/api/screen/')
+      const familyPath = url.pathname.startsWith('/api/family/')
       if (publicHost || localScreens) {
+        if (familyPath) return familyApi(request,env,url)
         if (screenPath) return screenApi(request, env, url)
-        const publicPage = /^\/display\/([^/]+)$/.exec(url.pathname)
+        const publicPage = /^\/display\/([^/]+)$/.exec(url.pathname) ?? /^\/family\/([^/]+)\/[^/]+$/.exec(url.pathname)
         if ((publicPage && storeIdPattern.test(publicPage[1]!)) || publicAsset(url.pathname)) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return plain('Method not allowed.',405)
           // Assets redirects /index.html to /. Workbox precaches the shell on the spectator hostname.
@@ -35,6 +37,8 @@ export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false
       const session = await verifyIdentity(request, env)
       if (!session) return plain('Sign in to continue.', 401)
       if (screenPath) return screenApi(request, env, url)
+      if (familyPath) return familyApi(request,env,url)
+      if (/^\/api\/events\/[^/]+\/publications\//.test(url.pathname)) return publicationAdmin(request,env,url,session)
       if (url.pathname.startsWith('/api/events/')) return displayAdmin(request, env, url, session)
       if (url.pathname === '/api/session' && request.method === 'GET') {
         const result = { operator: session.email, namespace: session.namespace, role: roleFor(session, url.searchParams.get('storeId'), env) }

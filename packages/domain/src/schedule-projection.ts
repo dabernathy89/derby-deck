@@ -1,5 +1,6 @@
 import { State, type MaterializerContextQuery } from '@livestore/livestore'
 import { tables } from './schema'
+import { retainPendingEntry } from './preparation-schema'
 import { scheduleEvents } from './schedule-schema'
 import { planRemaining, type ScheduleHeat } from './schedule-plan'
 
@@ -90,7 +91,8 @@ export const scheduleMaterializers = State.SQLite.materializers(scheduleEvents, 
   'v1.ScheduleEntryChanged': ({ raceId, carId, withdrawn, revision, previousRevision, frozenThrough }, { query }) => {
     const car = query(tables.cars.where({ id: carId }).first())
     const schedule = query(tables.raceSchedules.where({ raceId }).first())
-    if (!car?.number || !schedule || schedule.revision !== previousRevision) return []
+    if (!car?.number) return retainPendingEntry(query, carId, raceId, withdrawn)
+    if (!schedule || schedule.revision !== previousRevision) return []
     const plan = entryPreview(query, raceId, carId, withdrawn)
     if (plan.frozenThrough !== frozenThrough) return []
     const entry = query(tables.entries.where({ raceId, carId }).first())

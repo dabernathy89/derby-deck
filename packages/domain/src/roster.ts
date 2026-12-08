@@ -1,6 +1,6 @@
 import { Schema, State, type MaterializerContextQuery } from '@livestore/livestore'
 import { raceSchedules } from './schedule-schema'
-import { prepTables as t, nameKey, prepEvents, rosterRow, validDenParent, type RosterRow } from './preparation-schema'
+import { prepTables as t, nameKey, prepEvents, rosterRow, retainPendingEntry, validDenParent, type RosterRow } from './preparation-schema'
 
 type Pack = typeof t.packs.Type
 type Den = typeof t.dens.Type
@@ -128,13 +128,17 @@ export const preparationMaterializers = State.SQLite.materializers(rosterEvents,
     const car = query(t.cars.where({ id }).first())
     if (!car || (car.number !== null && car.number !== number)) return []
     const taken = query(t.cars.where({ number }).first())
-    if (taken && taken.id !== id) return []
-    return t.cars.update({ number, ...details }).where({ id })
+    if (taken && taken.id !== id) {
+      const request = { carId: id, requestedNumber: number, holderCarId: taken.id }
+      return [t.checkInConflicts.insert(request).onConflict('carId', 'update', request),
+        ...(Object.keys(details).length ? [t.cars.update(details).where({ id })] : [])]
+    }
+    return [t.cars.update({ number, ...details }).where({ id }), t.checkInConflicts.delete().where({ carId: id })]
   },
   'v1.EntryChanged': (entry, { query }) => {
-    if (query(raceSchedules.where({ raceId: entry.raceId }).first())) return []
     const car = query(t.cars.where({ id: entry.carId }).first())
-    if (!car?.number || !query(t.races.where({ id: entry.raceId }).first())) return []
+    if (!car?.number) return retainPendingEntry(query, entry.carId, entry.raceId, entry.withdrawn)
+    if (query(raceSchedules.where({ raceId: entry.raceId }).first()) || !query(t.races.where({ id: entry.raceId }).first())) return []
     if (entry.withdrawn && !query(t.entries.where({ raceId: entry.raceId, carId: entry.carId }).first())) return []
     return t.entries.insert(entry).onConflict(['raceId', 'carId'], 'update', { withdrawn: entry.withdrawn })
   },

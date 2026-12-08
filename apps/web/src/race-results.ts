@@ -1,3 +1,9 @@
+export const scoringNames = {
+  average: 'Average of all heats',
+  'drop-slowest': 'Average after dropping the slowest heat',
+  fastest: 'Single fastest heat',
+} as const
+
 export interface CrewLane {
   lane: number
   carId: string

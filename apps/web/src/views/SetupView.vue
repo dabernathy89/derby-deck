@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { tables, addPack, addDen, addTrack, updateTrack, createRace, setRaceSettings, type DerbyStore, type RaceSettings, type ResultMode } from '@derby-deck/domain'
+import { scoringNames } from '../race-results'
 import { useRows } from '../store'
 
 const props = defineProps<{ store: DerbyStore; writable: boolean }>()
@@ -13,7 +14,6 @@ const tracks = useRows(store, tables.tracks)
 const races = useRows(store, tables.races)
 const racers = useRows(store, tables.racers)
 const isDistrict = computed(() => event.value?.kind === 'district')
-const scoringNames = { average:'Average of all heats', 'drop-slowest':'Average after dropping the slowest heat', fastest:'Single fastest heat' }
 type Form = 'pack' | 'den' | 'race' | 'track'
 const form = ref<Form | ''>('')
 const editing = ref('')

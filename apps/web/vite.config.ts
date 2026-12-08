@@ -17,7 +17,7 @@ export default defineConfig(({ command }) => ({
         start_url: '/',
         display: 'standalone',
         theme_color: '#183b45',
-        background_color: '#f5f7f7',
+        background_color: '#F3F6F6',
         icons: [192, 512].map((size) => ({
           src: `/icon-${size}.png`,
           sizes: `${size}x${size}`,
@@ -39,7 +39,7 @@ export default defineConfig(({ command }) => ({
     include: ['@livestore/adapter-web/worker', '@livestore/sync-cf/client'],
   },
   worker: { format: 'es' },
-  build: { target: 'es2022' },
+  build: { target: 'es2022', license: { fileName: 'third-party-licenses.md' } },
   server: {
     proxy: { '/api': { target: 'http://127.0.0.1:4173', ws: true, changeOrigin: true, rewriteWsOrigin: true } },
   },

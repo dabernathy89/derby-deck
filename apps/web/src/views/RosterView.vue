@@ -104,7 +104,8 @@ function imported(count: number) {
     <RosterImport v-if="panel === 'import' && writable" :store="store" :district="district" :writable="writable" @close="openPanel('')" @changed="emit('changed')" @imported="imported" />
     <section v-if="panel === 'racer' && writable" class="card">
       <h3>Add racer</h3>
-      <p v-if="!denOptions.length" class="notice">Add a den in event setup before registering a racer.</p>
+      <div v-if="!denOptions.length" class="notice">Add a den in event setup before registering a racer.
+        <div class="actions"><RouterLink :to="'/events/' + store.storeId + '/setup'">Open event setup</RouterLink><button class="secondary" @click="openPanel('')">Cancel</button></div></div>
       <form v-else @submit.prevent="saveRacer">
         <div class="prep-fields"><div class="field"><label for="racer-name">Racer name</label><input id="racer-name" ref="racerField" v-model.trim="racerName" required maxlength="120" /></div>
           <div class="field"><label for="racer-den">Den</label><select id="racer-den" v-model="denId" required><option value="" disabled>Choose a den</option><option v-for="den in denOptions" :key="den.id" :value="den.id">{{ den.label }}</option></select></div></div>
