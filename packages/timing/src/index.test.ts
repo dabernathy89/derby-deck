@@ -23,3 +23,14 @@ it('emits one local result per command and reports connection changes', () => {
   expect(results[1]?.lanes.map(result => result.elapsedMs)).toEqual([null, null])
   expect(results[1]?.lanes.map(result => result.place).sort()).toEqual([1, 2])
 })
+
+import { decodeTrackReceipt, simulateTrack } from './track'
+it('accepts one whole serial reading for the armed heat and preserves its attempt ID and fourth decimal', () => {
+  const arm = {action:'arm',heatId:'main-3',mode:'time',lanes:[1,3]} as const
+  const line = JSON.stringify({id:'gym:114',heatId:'main-3',lanes:[{lane:1,elapsedTicks:31234},{lane:3,elapsedTicks:99990}]})
+  expect(decodeTrackReceipt(line,arm)).toEqual(decodeTrackReceipt(line,arm))
+  expect(decodeTrackReceipt(line,arm).lanes[0]?.elapsedTicks).toBe(31234)
+  expect(()=>decodeTrackReceipt(line,{...arm,heatId:'main-4'})).toThrow('identify this heat')
+  expect(()=>decodeTrackReceipt(line,{...arm,lanes:[1,2,3]})).toThrow('every occupied lane')
+  expect(simulateTrack(arm,1).lanes).toEqual(simulateTrack(arm,1).lanes)
+})

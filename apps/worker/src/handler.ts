@@ -16,7 +16,7 @@ export function makeHandler(verifyIdentity: VerifyIdentity) {
       const plain = (message: string, status: number) => new CfDeclare.Response(message, { status, headers: { 'Cache-Control': 'no-store' } })
       if (!session) return plain('Sign in to continue.', 401)
       if (url.pathname === '/api/session' && request.method === 'GET') {
-        const result = { namespace: session.namespace, role: roleFor(session, url.searchParams.get('storeId'), env) }
+        const result = { operator: session.email, namespace: session.namespace, role: roleFor(session, url.searchParams.get('storeId'), env) }
         return new CfDeclare.Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
       }
       if (url.pathname === '/api/reauthorize' && request.method === 'GET') return plain('Signed in. Return to Derby Deck.', 200)

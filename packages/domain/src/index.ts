@@ -7,6 +7,8 @@ export type { Finish, ResultMode }
 export type DerbyStore = Store<typeof schema>
 
 export * from './preparation'
+export * from './schedule'
+export * from './runs'
 import { trimName } from './preparation'
 
 /** All identifiers belong to this event store. Stable sample IDs also make retries harmless. */
@@ -63,7 +65,7 @@ function saveFinish(store: DerbyStore, finish: Finish, correction: boolean) {
     return
   }
   const heat = store.query(tables.heats.where({ id: finish.heatId }).first())
-  if (!heat) throw new Error('Choose a heat.')
+  if (!heat || heat.status === 'scheduled') throw new Error('Choose an active or recorded heat.')
   if (correction && heat.resultId === null) throw new Error('This heat has no result to correct.')
   if (!correction && heat.resultId !== null) throw new Error('This heat already has a result.')
   const race = store.query(tables.races.where({ id: heat.raceId }).first({ behaviour: 'error' }))

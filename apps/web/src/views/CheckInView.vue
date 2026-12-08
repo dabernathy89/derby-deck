@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { checkInCar, enterCar, nextCarNumber, tables, withdrawCar, type DerbyStore } from '@derby-deck/domain'
+import { checkInCar, applyEntryChange, previewEntryChange, nextCarNumber, tables, type DerbyStore } from '@derby-deck/domain'
 import { useRows } from '../store'
 import { matchesSearch, messageFor, useRoster } from '../roster'
 import CarPhoto from '../components/CarPhoto.vue'
+import EntryImpactReview from '../components/race/EntryImpactReview.vue'
 import CarPhotoInput from '../components/CarPhotoInput.vue'
 import '../roster.css'
 
@@ -24,6 +25,7 @@ const raceIds = ref<string[]>([])
 let initialIds: string[] = []
 const status = ref('')
 const error = ref('')
+const preview = ref<ReturnType<typeof previewEntryChange>[]>([])
 const searchField = ref<HTMLInputElement>()
 const detailTitle = ref<HTMLElement>()
 const selected = computed(() => roster.value.find(car => car.id === selectedId.value))
@@ -44,6 +46,7 @@ const nextNumber = computed(() => {
   return available
 })
 async function open(car: typeof roster.value[number]) {
+  preview.value = []
   selectedId.value = car.id
   number.value = car.number ?? nextCarNumber(props.store)
   weight.value = car.weightOz ?? ''
@@ -57,6 +60,7 @@ async function open(car: typeof roster.value[number]) {
   detailTitle.value?.focus()
 }
 async function close() {
+  preview.value = []
   selectedId.value = ''
   error.value = ''
   await nextTick()
@@ -67,9 +71,18 @@ async function save() {
   if (!props.writable || !car || photoBusy.value || number.value === '' || conflict.value) return
   error.value = ''
   try {
+    const planChanges = () => [
+      ...raceIds.value.filter(id => !initialIds.includes(id)).map(id => previewEntryChange(props.store, id, car.id, false, Number(number.value))),
+      ...initialIds.filter(id => !raceIds.value.includes(id)).map(id => previewEntryChange(props.store, id, car.id, true, Number(number.value))),
+    ]
+    const plans = planChanges()
+    if (plans.some(plan => plan.revision !== null && plan.changed) && JSON.stringify(plans) !== JSON.stringify(preview.value)) {
+      if (preview.value.length) error.value = 'The schedule changed. Review the updated heats before confirming.'
+      preview.value = plans
+      return
+    }
     checkInCar(props.store, car.id, { number: number.value, weightOz: weight.value === '' ? null : weight.value, photo: photo.value })
-    for (const id of raceIds.value.filter(id => !initialIds.includes(id))) enterCar(props.store, id, car.id)
-    for (const id of initialIds.filter(id => !raceIds.value.includes(id))) withdrawCar(props.store, id, car.id)
+    for (const plan of plans) applyEntryChange(props.store, plan)
     emit('changed')
     status.value = car.name + ' checked in as #' + number.value + '.'
     await close()
@@ -100,7 +113,9 @@ async function save() {
         <button class="text-button" @click="close">Back to check-in</button>
       </div>
       <p v-if="selected.description">{{ selected.description }}</p>
-      <form v-if="writable" class="inspection-form" :key="selected.id" @submit.prevent="save">
+      <EntryImpactReview v-if="preview.length && writable" :previews="preview" :store="store" @cancel="preview = []" @confirm="save" />
+      <p v-if="preview.length && error" role="alert" class="notice">{{ error }}</p>
+      <form v-else-if="writable && !preview.length" class="inspection-form" :key="selected.id" @submit.prevent="save">
         <CarPhotoInput v-model="photo" :name="selected.name" @busy="photoBusy = $event" />
         <div class="prep-fields">
           <div class="field"><label for="inspection-number">Car number</label><input id="inspection-number" v-model.number="number" type="number" min="1" step="1" required :readonly="selected.number !== null" :aria-invalid="!!conflict" :aria-describedby="conflict ? 'number-conflict' : 'number-hint'" />
@@ -116,7 +131,7 @@ async function save() {
         <p v-if="error" class="notice" role="alert">{{ error }}</p>
         <div class="actions inspection-actions"><button type="button" class="secondary" @click="close">Cancel</button><button type="submit" class="primary" :disabled="!!conflict || photoBusy">{{ selected.number === null ? 'Check in #' + number : 'Save check-in' }}</button></div>
       </form>
-      <template v-else><CarPhoto :photo="selected.photo" :name="selected.name" /><p>{{ selected.number === null ? 'Not checked in' : 'Checked in · #' + selected.number }}</p></template>
+      <template v-if="!writable"><CarPhoto :photo="selected.photo" :name="selected.name" /><p>{{ selected.number === null ? 'Not checked in' : 'Checked in · #' + selected.number }}</p></template>
       <div v-if="otherCars?.length" class="separated"><h3>Other cars for {{ selected.racer.name }}</h3>
         <ul class="prep-list"><li v-for="car in otherCars" :key="car.id" class="prep-record"><CarPhoto :photo="car.photo" :name="car.name" /><strong>{{ car.name }}</strong><span class="state-chip">{{ car.number === null ? 'Not checked in' : 'Checked in · #' + car.number }}</span></li></ul>
       </div>

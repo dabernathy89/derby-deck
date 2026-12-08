@@ -78,7 +78,7 @@ function denLabel(den: typeof dens.value[number]) {
 </script>
 <template>
   <header class="workspace-title"><p class="muted">{{ form ? 'Event · Setup' : 'Event' }}</p><h1>{{ form ? formTitle : 'Setup' }}</h1>
-    <p v-if="!form">{{ isDistrict ? packs.length + ' packs · ' : '' }}{{ dens.length }} dens · {{ races.length }} races</p></header>
+    <p v-if="!form">{{ isDistrict ? packs.length + ' packs · ' : '' }}{{ dens.length }} {{ dens.length===1?'den':'dens' }} · {{ races.length }} {{ races.length===1?'race':'races' }}</p></header>
   <p v-if="message" role="status" class="success-note">{{ message }}</p>
   <form v-if="form && writable" class="card setup-form" @submit.prevent="save">
     <label :for="'new-'+form">{{ {den:'Den name',pack:'Pack name',track:'Track name',race:'Race name'}[form] }}</label>

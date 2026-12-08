@@ -1,4 +1,4 @@
-export type Grant = { namespace: string; role: 'operator' | 'viewer' | null }
+export type Grant = { operator?: string; namespace: string; role: 'operator' | 'viewer' | null }
 export type Bookmark = { id: string; name: string }
 
 export const validId = /^[a-f0-9]{32}_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/

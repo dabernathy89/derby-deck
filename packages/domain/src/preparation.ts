@@ -123,10 +123,12 @@ export function enterCar(store: DerbyStore, raceId: string, carId: string) {
   if (!store.query(tables.races.where({ id: raceId }).first())) throw new Error('Choose a race.')
   if (!store.query(tables.cars.where({ id: carId }).first())?.number) throw new Error('Check in the car before entering it.')
   if (store.query(tables.entries.where({ raceId, carId }).first())?.withdrawn === false) return
+  if (store.query(tables.raceSchedules.where({ raceId }).first())) throw new Error('Review the schedule before changing this entry.')
   store.commit(events.entryChanged({ raceId, carId, withdrawn: false }))
 }
 export function withdrawCar(store: DerbyStore, raceId: string, carId: string) {
   if (store.query(tables.entries.where({ raceId, carId }).first())?.withdrawn === false) {
+    if (store.query(tables.raceSchedules.where({ raceId }).first())) throw new Error('Review the schedule before changing this entry.')
     store.commit(events.entryChanged({ raceId, carId, withdrawn: true }))
   }
 }

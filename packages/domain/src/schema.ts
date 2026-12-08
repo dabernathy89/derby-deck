@@ -1,3 +1,4 @@
+import { resultsReceived, resultReceipts } from './receipt'
 import {
   Events, Schema, State, makeSchema,
   type MaterializerContextQuery,
@@ -6,6 +7,10 @@ import type { LaneResult, ResultMode } from '@derby-deck/timing'
 
 import { identifier as id, displayName as name, positiveInt, resultMode as mode, prepEvents, prepTables, settingsProblem } from './preparation-schema'
 import { preparationMaterializers } from './roster'
+import { raceSchedules, scheduleEvents } from './schedule-schema'
+import { scheduleMaterializers } from './schedule-projection'
+import { runEvents, runTables } from './run-schema'
+import { projectRun, projectChoice } from './run-projection'
 
 const sql = State.SQLite
 const source = Schema.Literals(['manual', 'timer'])
@@ -16,7 +21,10 @@ const results = Schema.Array(laneResult).check(Schema.isMinLength(1), Schema.isM
 const finishFields = { id, heatId: id, source, lanes: results }
 
 export const events = {
+  resultsReceived,
   ...prepEvents,
+  ...scheduleEvents,
+  ...runEvents,
   eventCreated: Events.synced({ name: 'v1.EventCreated', schema: Schema.Struct({ id, name }) }),
   racerAdded: Events.synced({ name: 'v1.RacerAdded', schema: Schema.Struct({ id, name }) }),
   carAdded: Events.synced({ name: 'v1.CarAdded', schema: Schema.Struct({ id, name, racerId: id, number: positiveInt }) }),
@@ -33,13 +41,18 @@ export const events = {
 
 const pk = () => sql.text({ primaryKey: true })
 export const tables = {
+  resultReceipts,
   ...prepTables,
+  raceSchedules,
+  ...runTables,
   heats: sql.table({ name: 'heats', columns: {
     id: pk(), raceId: sql.text(), number: sql.integer(),
-    status: sql.text({ schema: Schema.Literals(['active', 'finished']) }), resultId: sql.text({ nullable: true }),
+    conflicted: sql.boolean({ default: false }),
+    status: sql.text({ schema: Schema.Literals(['scheduled', 'active', 'finished']) }), resultId: sql.text({ nullable: true }),
   } }),
   lanes: sql.table({ name: 'lanes', columns: {
     heatId: sql.text({ primaryKey: true }), lane: sql.integer({ primaryKey: true }), carId: sql.text(),
+    elapsedTicks: sql.integer({ nullable: true }), dnf: sql.boolean({ default: false }),
     elapsedMs: sql.integer({ nullable: true }), place: sql.integer({ nullable: true }),
   } }),
   finishes: sql.table({ name: 'finishes', columns: {
@@ -53,6 +66,7 @@ export type Finish = typeof events.finishRecorded.schema.Type
 export function heatProblem(query: MaterializerContextQuery, raceId: string, carIds: readonly string[]) {
   const race = query(tables.races.where({ id: raceId }).first())
   if (!race) return 'Choose a race.'
+  if (query(tables.raceSchedules.where({ raceId }).first())) return 'Use the generated race schedule.'
   if (query(tables.heats.where({ raceId, status: 'active' }).first())) return 'Finish the active heat first.'
   if (!carIds.length || carIds.length > 64 || new Set(carIds).size !== carIds.length) {
     return 'Choose a different car for each occupied lane.'
@@ -82,9 +96,9 @@ function projectFinish(
   query: MaterializerContextQuery, finish: Finish, supersedesId: string | null,
 ) {
   // Hardware can redeliver a result with a new LiveStore event sequence number.
-  if (query(tables.finishes.where({ id: finish.id }).first())) return []
+  if (query(tables.runs.where({ id: finish.id }).first())) return []
   const heat = query(tables.heats.where({ id: finish.heatId }).first())
-  if (!heat || heat.resultId !== supersedesId) return []
+  if (!heat || heat.status === 'scheduled') return []
   const race = query(tables.races.where({ id: heat.raceId }).first())
   const occupied = query(tables.lanes.where({ heatId: heat.id })).map(row => row.lane)
   if (!race || resultProblem(race.mode, occupied, finish.lanes)) return []
@@ -94,11 +108,14 @@ function projectFinish(
     place: race.mode === 'place' ? row.place :
       1 + finish.lanes.filter(other => other.elapsedMs! < row.elapsedMs!).length,
   }))
-  return [
-    tables.finishes.insert({ ...finish, lanes, supersedesId }),
-    tables.heats.update({ status: 'finished', resultId: finish.id }).where({ id: heat.id }),
-    ...lanes.map(({ lane, ...result }) => tables.lanes.update(result).where({ heatId: heat.id, lane })),
-  ]
+  // The MVP omitted operator and timestamp. Rebuild its exact times without making up those fields.
+  const projection = projectRun(query, {
+    id: finish.id, heatId: heat.id, previousId: supersedesId, kind: supersedesId ? 'correction' : 'initial',
+    source: finish.source, actor: null, recordedAt: null,
+    lanes: lanes.map(row => ({lane: row.lane, elapsedTicks: row.elapsedMs === null ? null : row.elapsedMs * 10, place: row.place})),
+  })
+  if (!projection.length || heat.resultId !== supersedesId || heat.conflicted) return projection
+  return [tables.finishes.insert({ ...finish, lanes, supersedesId }), ...projection]
 }
 
 export function trackEditProblem(query: MaterializerContextQuery, next: typeof prepEvents.trackConfigured.schema.Type) {
@@ -120,7 +137,12 @@ export function raceEditProblem(query: MaterializerContextQuery, next: typeof pr
 }
 
 const materializers = sql.materializers(events, {
+  'v1.ResultsReceived': ({clientId,runIds}, {query}) => runIds.filter(id=>query(tables.runs.where({id}).first()))
+    .map(runId=>resultReceipts.insert({clientId,runId}).onConflict(['clientId','runId'],'ignore')),
   ...preparationMaterializers,
+  ...scheduleMaterializers,
+  'v2.RunRecorded': (run, { query }) => projectRun(query, run),
+  'v1.RunChosen': (choice, { query }) => projectChoice(query, choice),
   'v1.TrackConfigured': (track, { query }) => query(tables.events.first()) && !trackEditProblem(query, track)
     ? tables.tracks.insert(track).onConflict('id', 'update', track) : [],
   'v1.RaceConfigured': (next, { query }) => {
@@ -140,6 +162,7 @@ const materializers = sql.materializers(events, {
     return tables.cars.insert(car).onConflict('id', 'ignore')
   },
   'v1.CarEntered': (entry, { query }) => {
+    if (query(tables.raceSchedules.where({ raceId: entry.raceId }).first())) return []
     if (!query(tables.races.where({ id: entry.raceId }).first()) ||
         !query(tables.cars.where({ id: entry.carId }).first())?.number) return []
     return tables.entries.insert(entry).onConflict(['raceId', 'carId'], 'ignore')

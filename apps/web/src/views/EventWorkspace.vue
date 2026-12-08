@@ -5,8 +5,10 @@ import { tables, type DerbyStore } from '@derby-deck/domain'
 import { rememberName, type Grant } from '../permissions'
 import { useRows } from '../store'
 import { useRaceStatus } from '../status'
+import { useResultReceipts } from '../result-receipts'
 import Readiness from '../Readiness.vue'
 import RaceView from './RaceView.vue'
+import TrackRaceView from './TrackRaceView.vue'
 import SetupView from './SetupView.vue'
 import RosterView from './RosterView.vue'
 import CheckInView from './CheckInView.vue'
@@ -24,11 +26,14 @@ const selectedRace = computed(() => races.value.find(r => r.id === route.query.r
 const rehearsal = computed(() => event.value?.kind === 'rehearsal' && !route.params.section)
 const writable = computed(() => props.grant.role === 'operator')
 const menu = ref(false)
+const menuGroup = ref<'all'|'Event'|'Races'|'Show'|'Results'>('all')
+function openMenu(group: typeof menuGroup.value) { menu.value = !(menu.value && menuGroup.value === group); menuGroup.value=group }
 const statusOpen = ref(false)
 const copied = ref('')
 const eventLinks = [['setup','Setup'],['roster','Roster'],['check-in','Check-in'],['entries','Entries']] as const
 const currentTitle = computed(() => eventLinks.find(([key]) => key === section.value)?.[1] ?? selectedRace.value?.name ?? 'Event')
 const { localStatus, cloudStatus, refreshLocal } = useRaceStatus(props.store, () => emit('confirmed'))
+const receiptStatus = useResultReceipts(props.store, computed(()=>writable.value && !!event.value && event.value.kind!=='rehearsal'), localStatus)
 const sharing = computed(() => props.expired ? 'Sign in to share results' : props.syncIssue === 'mismatch' ? 'Cloud history changed' : props.syncIssue ? 'Sync needs attention' : cloudStatus.value)
 watch(() => route.fullPath, () => { menu.value = false; statusOpen.value = false })
 watch(event, value => { if (value) void rememberName(props.store.storeId, value.name) }, { immediate:true })
@@ -52,30 +57,35 @@ async function copy() {
   <template v-else>
     <header class="workspace-header">
       <RouterLink to="/" class="brand">Derby Deck</RouterLink>
-      <button class="menu-trigger" :aria-expanded="menu" aria-controls="workspace-nav" @click="menu = !menu">☰ {{ currentTitle }}</button>
+      <button class="menu-trigger" :aria-expanded="menu" aria-controls="workspace-nav" @click="openMenu('all')">☰ {{ currentTitle }}</button>
       <span class="header-name" data-testid="event-title">{{ event.name }}</span>
-      <button class="sync-toggle" :aria-label="sharing + '. Sync details'" :aria-expanded="statusOpen" @click="statusOpen = !statusOpen">{{ sharing === 'Synced' ? '✓' : sharing.startsWith('Waiting') ? '↑' : '!' }}</button>
+      <button class="sync-toggle" :class="{pending:sharing!=='Synced'}" :aria-label="sharing + '. Sync details'" :aria-expanded="statusOpen" @click="statusOpen = !statusOpen">{{ sharing === 'Synced' ? '✓' : sharing.startsWith('Waiting') ? '↑' : '!' }}</button>
       <div v-if="statusOpen" class="sync-panel card">
         <h2>Device status</h2><p data-testid="sync-status" role="status">{{ localStatus }} · {{ sharing }}</p>
+        <p v-if="receiptStatus" data-testid="peer-receipts">{{ receiptStatus }}</p>
         <Readiness :role="grant.role" /><p v-if="!writable">View only</p>
         <button class="secondary" @click="copy">Copy event link</button><p role="status">{{ copied }}</p>
       </div>
     </header>
     <div class="workspace-body">
       <nav id="workspace-nav" class="workspace-nav" :class="{ open: menu }" aria-label="Event navigation">
-        <h2>Event</h2>
+        <div v-show="!menu || menuGroup==='all' || menuGroup==='Event'"><h2>Event</h2>
         <RouterLink v-for="[key,label] in eventLinks" :key="key" :to="base+'/'+key" :aria-current="key === section ? 'page' : undefined">{{ label }}</RouterLink>
-        <h2>Races</h2>
+        </div><div v-show="!menu || menuGroup==='all' || menuGroup==='Races'"><h2>Races</h2>
         <RouterLink v-for="r in races" :key="r.id" :to="{path:base+'/race',query:{race:r.id}}" :aria-current="section==='race' && r.id===selectedRace?.id ? 'page' : undefined">{{ r.name }}<small>{{ progress(r.id) }}</small></RouterLink>
+        <p v-if="!races.length" class="nav-hint">No races added. <RouterLink :to="base+'/setup'">Open setup</RouterLink></p></div>
       </nav>
       <section class="workspace-content">
         <SetupView v-if="section==='setup'" :store="store" :writable="writable" @changed="refreshLocal" />
         <RosterView v-else-if="section==='roster'" :store="store" :writable="writable" @changed="refreshLocal" />
         <CheckInView v-else-if="section==='check-in'" :store="store" :writable="writable" @changed="refreshLocal" />
         <EntriesView v-else-if="section==='entries'" :store="store" :writable="writable" :race-id="selectedRace?.id" @changed="refreshLocal" />
-        <RaceView v-else-if="section==='race'" :key="selectedRace?.id" v-bind="props" :race-id="selectedRace?.id" @confirmed="emit('confirmed')" />
+        <TrackRaceView v-else-if="section==='race' && selectedRace" :key="selectedRace.id" :store="store" :race-id="selectedRace.id" :operator="grant.operator ?? grant.namespace" :sharing="sharing" :writable="writable" @changed="refreshLocal" />
         <p v-else>Page unavailable. <RouterLink :to="base+'/setup'">Open event setup</RouterLink></p>
       </section>
     </div>
+    <nav class="phone-sections" aria-label="Sections">
+      <button v-for="group in (['Event','Races'] as const)" :key="group" :aria-expanded="menu && menuGroup===group" @click="openMenu(group)">{{ group }}</button>
+    </nav>
   </template>
 </template>

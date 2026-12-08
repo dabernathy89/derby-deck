@@ -1,4 +1,5 @@
 import { Schema, State, type MaterializerContextQuery } from '@livestore/livestore'
+import { raceSchedules } from './schedule-schema'
 import { prepTables as t, nameKey, prepEvents, rosterRow, validDenParent, type RosterRow } from './preparation-schema'
 
 type Pack = typeof t.packs.Type
@@ -131,6 +132,7 @@ export const preparationMaterializers = State.SQLite.materializers(rosterEvents,
     return t.cars.update({ number, ...details }).where({ id })
   },
   'v1.EntryChanged': (entry, { query }) => {
+    if (query(raceSchedules.where({ raceId: entry.raceId }).first())) return []
     const car = query(t.cars.where({ id: entry.carId }).first())
     if (!car?.number || !query(t.races.where({ id: entry.raceId }).first())) return []
     if (entry.withdrawn && !query(t.entries.where({ raceId: entry.raceId, carId: entry.carId }).first())) return []

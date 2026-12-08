@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { enterCar, tables, withdrawCar, type DerbyStore } from '@derby-deck/domain'
+import { applyEntryChange, previewEntryChange, tables, type DerbyStore } from '@derby-deck/domain'
 import { useRows } from '../store'
 import { messageFor, useRoster } from '../roster'
 import CarPhoto from '../components/CarPhoto.vue'
+import EntryImpactReview from '../components/race/EntryImpactReview.vue'
 import '../roster.css'
 
 const props = defineProps<{ store: DerbyStore; writable: boolean; raceId?: string }>()
@@ -19,6 +20,7 @@ const filter = ref<EntryStatus>('entered')
 const grouping = ref<'packden' | 'den' | 'none'>(district.value ? 'packden' : 'none')
 const failure = ref('')
 const message = ref('')
+const preview = ref<ReturnType<typeof previewEntryChange> | null>(null)
 watch(() => props.raceId, id => { if (id) choose(id) })
 const activeEntries = computed(() => entries.value.filter(entry => !entry.withdrawn))
 const raceCounts = computed(() => {
@@ -58,6 +60,7 @@ const groups = computed(() => {
   return Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b))
 })
 function choose(id: string) {
+  preview.value = null
   selected.value = id
   filter.value = 'entered'
   failure.value = ''
@@ -68,15 +71,26 @@ function change(car: typeof checkedCars.value[number]) {
   message.value = ''
   failure.value = ''
   try {
-    if (car.status === 'entered') {
-      withdrawCar(props.store, race.value.id, car.id)
-      message.value = '#' + car.number + ' withdrawn from ' + race.value.name + '.' + (car.others ? ' Still entered in ' + car.others + '.' : '')
-    } else {
-      enterCar(props.store, race.value.id, car.id)
-      message.value = '#' + car.number + ' entered in ' + race.value.name + '.'
-    }
-    emit('changed')
+    const plan = previewEntryChange(props.store, race.value.id, car.id, car.status === 'entered')
+    if (plan.revision !== null && plan.changed) preview.value = plan
+    else apply(plan)
   } catch (cause) { failure.value = messageFor(cause) }
+}
+function apply(plan: ReturnType<typeof previewEntryChange>) {
+  if (!props.writable || !race.value) return
+  failure.value = ''
+  try {
+    const car = checkedCars.value.find(car => car.id === plan.carId)!
+    applyEntryChange(props.store, plan)
+    preview.value = null
+    emit('changed')
+    message.value = plan.withdrawn
+      ? '#' + car.number + ' withdrawn from ' + race.value.name + '.' + (car.others ? ' Still entered in ' + car.others + '.' : '')
+      : '#' + car.number + ' entered in ' + race.value.name + '.'
+  } catch (cause) {
+    failure.value = messageFor(cause)
+    preview.value = null
+  }
 }
 </script>
 
@@ -86,7 +100,8 @@ function change(car: typeof checkedCars.value[number]) {
       <button v-if="writable && race" class="primary" @click="filter = 'available'">Enter cars</button>
     </div>
     <p v-if="failure" role="alert" class="notice">{{ failure }}</p><p v-if="message" role="status">{{ message }}</p>
-    <div v-if="race" class="entry-layout">
+    <EntryImpactReview v-if="preview" :store="store" :previews="[preview]" @confirm="apply(preview)" @cancel="preview = null" />
+    <div v-else-if="race" class="entry-layout">
       <aside class="card entry-races"><h3>Races</h3><label for="entry-race">Race</label><select id="entry-race" :value="race.id" @change="choose(($event.target as HTMLSelectElement).value)"><option v-for="item in races" :key="item.id" :value="item.id">{{ item.name }}</option></select>
         <ul class="prep-list"><li v-for="item in races" :key="item.id"><button class="select-row" :aria-pressed="race.id === item.id" @click="choose(item.id)"><span class="row-detail"><strong>{{ item.name }}</strong><span class="muted">{{ raceCounts.get(item.id) || 0 }} entered</span></span></button></li></ul>
       </aside>

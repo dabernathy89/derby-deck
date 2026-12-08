@@ -17,6 +17,8 @@ For a meet, choose **Pack** or **District** on the Events page. Create the event
 
 Roster files can be CSV or JSON. Each row names a den, racer and car, plus a pack for a district meet. Use the same `racerKey` and `carKey` in revised files to match renamed records. Review the proposed changes before confirming the import.
 
+For a real race, assign its track in **Setup** and select the lanes in use. Choose the race from the navigation, generate its schedule, review it and start racing. The screen shows the current heat, the heat on deck and the latest recorded finish. The timer control offers a local simulator and a USB serial bridge. You can enter a whole result by hand, compare a correction, or select a run in the heat record. Open the header sync indicator to check local save, sharing and receipts from other devices.
+
 ### Run the sample rehearsal
 
 1. Open the app while the emulator is running. Wait for **Ready to race offline**. Select **Rehearsal with sample cars** as the event type.
