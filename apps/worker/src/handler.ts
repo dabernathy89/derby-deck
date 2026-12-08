@@ -1,20 +1,41 @@
 import { CfDeclare, handleSyncRequest, matchSyncRequest, type CfTypes } from '@livestore/sync-cf/cf-worker'
 import { roleFor, storeIdPattern, type Identity, type PolicyBindings } from './auth'
 import { accessHeaders } from './permissions'
+import { displayAdmin, publicAsset, screenApi } from './output-routes'
+import type { EventOutputs } from './outputs'
 
 export interface Env extends PolicyBindings {
+  EVENT_OUTPUTS: DurableObjectNamespace<EventOutputs>
+  PUBLIC_HOSTNAME?: string
   SYNC_BACKEND: CfTypes.DurableObjectNamespace
   ASSETS: CfTypes.Fetcher
 }
 export type VerifyIdentity = (request: CfTypes.Request, env: Env) => Promise<Identity | null>
 
-export function makeHandler(verifyIdentity: VerifyIdentity) {
+export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false) {
   return {
     async fetch(request: CfTypes.Request, env: Env, ctx: CfTypes.ExecutionContext): Promise<CfTypes.Response> {
       const url = new URL(request.url)
-      const session = await verifyIdentity(request, env)
       const plain = (message: string, status: number) => new CfDeclare.Response(message, { status, headers: { 'Cache-Control': 'no-store' } })
+      const publicHost = !!env.PUBLIC_HOSTNAME && url.hostname === env.PUBLIC_HOSTNAME
+      const screenPath = url.pathname.startsWith('/api/screen/')
+      if (publicHost || localScreens) {
+        if (screenPath) return screenApi(request, env, url)
+        const publicPage = /^\/display\/([^/]+)$/.exec(url.pathname)
+        if ((publicPage && storeIdPattern.test(publicPage[1]!)) || publicAsset(url.pathname)) {
+          if (request.method !== 'GET' && request.method !== 'HEAD') return plain('Method not allowed.',405)
+          // Assets redirects /index.html to /. Workbox precaches the shell on the spectator hostname.
+          if (publicHost && url.pathname === '/index.html') {
+            return env.ASSETS.fetch(new CfDeclare.Request(new URL('/',url).href,request))
+          }
+          return env.ASSETS.fetch(request)
+        }
+        if (publicHost) return plain('Page unavailable.',404)
+      }
+      const session = await verifyIdentity(request, env)
       if (!session) return plain('Sign in to continue.', 401)
+      if (screenPath) return screenApi(request, env, url)
+      if (url.pathname.startsWith('/api/events/')) return displayAdmin(request, env, url, session)
       if (url.pathname === '/api/session' && request.method === 'GET') {
         const result = { operator: session.email, namespace: session.namespace, role: roleFor(session, url.searchParams.get('storeId'), env) }
         return new CfDeclare.Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -36,7 +57,7 @@ export function makeHandler(verifyIdentity: VerifyIdentity) {
         headers.set(accessHeaders.role, role)
         headers.set(accessHeaders.expires, String(session.expires))
         return handleSyncRequest({
-          request: new CfDeclare.Request(request, { headers }), env, ctx, searchParams: params, syncBackendBinding: 'SYNC_BACKEND',
+          request: new CfDeclare.Request(request, { headers }), env: { SYNC_BACKEND:env.SYNC_BACKEND }, ctx, searchParams: params, syncBackendBinding: 'SYNC_BACKEND',
           validatePayload: (_payload, { storeId }) => {
             if (storeId !== params.storeId || roleFor(session, storeId, env) !== role) throw new Error('Access denied.')
           },

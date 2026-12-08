@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   chooseRun, generateSchedule, recordRun, startRace, tables,
   type DerbyStore, type RunLane,
@@ -14,7 +14,7 @@ import ResultForm from '../components/race/ResultForm.vue'
 import HeatRecord from '../components/race/HeatRecord.vue'
 import '../roster.css'
 
-const props = defineProps<{ store: DerbyStore; writable: boolean; raceId: string; operator: string; sharing?: string }>()
+const props = defineProps<{ store: DerbyStore; writable: boolean; raceId: string; operator: string; savedLocally: boolean; sharing?: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const store = props.store
 const { roster } = useRoster(store)
@@ -26,8 +26,6 @@ const allHeats = useRows(store, tables.heats)
 const allLanes = useRows(store, tables.lanes)
 const allRuns = useRows(store, tables.runs)
 const choices = useRows(store, tables.runChoices)
-const local = ref(store.syncStatus().isSynced)
-onScopeDispose(store.subscribeSyncStatus(info => { local.value = info.isSynced }))
 const race = computed(() => races.value.find(item => item.id === props.raceId))
 const track = computed(() => tracks.value.find(item => item.id === race.value?.trackId))
 const schedule = computed(() => schedules.value.find(item => item.raceId === props.raceId))
@@ -65,7 +63,6 @@ type Heat = typeof heats.value[number]
 let armed: { heatId:string; previousId:string|null } | undefined
 
 function changed() {
-  local.value = store.syncStatus().isSynced
   emit('changed')
 }
 function act(action: () => void) {
@@ -128,7 +125,7 @@ function choose(resultId:string,expectedId:string) {
     <div class="section-heading race-heading"><div><p class="muted">Race</p><h1>{{ race.name }}</h1><p>{{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ scoreNames[race.scoring] }} · {{ heats.length }} heats</p></div>
       <div class="actions"><button class="secondary" aria-label="Test timer" @click="open('timer')">{{ timerName }} {{ timer.status.value }}</button><button class="secondary" @click="open('schedule')">Schedule</button></div>
     </div>
-    <p v-if="failure" class="notice" role="alert">{{ failure }}</p><p v-if="message" class="race-saved" role="status">{{ message }} {{ local ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>
+    <p v-if="failure" class="notice" role="alert">{{ failure }}</p><p v-if="message" class="race-saved" role="status">{{ message }} {{ savedLocally ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>
     <p v-if="timer.error.value" class="notice" role="alert">{{ timer.error.value }}</p>
     <section v-if="page === 'timer'" class="card">
       <div class="section-heading"><div><h2>Test the timer</h2><p>{{ track?.name || 'No track selected' }} · {{ timerName }} · {{ timer.status.value }}</p></div><button class="secondary" @click="open('race')">Done</button></div>
@@ -167,7 +164,7 @@ function choose(resultId:string,expectedId:string) {
         </section>
         <section v-if="lastResult" class="card last-heat"><div class="section-heading"><h2>Last result · Heat {{ lastResult.number }}</h2><button v-if="writable && !lastResult.conflicted" class="text-button" @click="edit(lastResult,'correction')">Correct result</button></div>
           <button class="text-button" @click="open('record',lastResult)">Heat {{ lastResult.number }} record</button>
-          <p role="status">{{ local ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>
+          <p role="status">{{ savedLocally ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>
           <ul class="last-lanes"><li v-for="row in lastResult.lanes" :key="row.lane"><span>Lane {{ row.lane }}</span><CrewCar :car="row" /><strong class="race-figure">{{ race.mode === 'time' ? seconds(row.elapsedTicks,race.precision) + ' s · ' : '' }}Place {{ row.place }}{{ row.dnf ? ' · DNF' : '' }}</strong></li></ul>
         </section>
       </div>

@@ -14,7 +14,7 @@ export async function createRuntime(entry, options) {
   return new Miniflare({
     name: 'derby-deck-local', host: '127.0.0.1', modules: true, script: built.outputFiles[0].text,
     compatibilityDate: '2026-07-30', compatibilityFlags: ['nodejs_compat'],
-    durableObjects: { SYNC_BACKEND: { className: 'DerbySync', useSQLite: true } },
+    durableObjects: { SYNC_BACKEND: { className: 'DerbySync', useSQLite: true }, EVENT_OUTPUTS: { className: 'EventOutputs', useSQLite: true } },
     ...options,
   })
 }

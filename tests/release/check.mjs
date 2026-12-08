@@ -82,13 +82,13 @@ async function checkWebsite({ clientDirectory, serverBundle, rootDir }) {
         name: 'race-app', modules, modulesRoot: rootDir,
         // Miniflare's workerd supports compatibility flags through its pinned release date.
         compatibilityDate: '2026-07-30', compatibilityFlags: build.compatibility.flags,
-        durableObjects: { SYNC_BACKEND: { className: 'DerbySync', useSQLite: true } },
+        durableObjects: { SYNC_BACKEND: { className: 'DerbySync', useSQLite: true }, EVENT_OUTPUTS: { className: 'EventOutputs', useSQLite: true } },
         assets: {
           directory: clientDirectory, binding: 'ASSETS',
           routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
           assetConfig: { not_found_handling: 'single-page-application' },
         },
-        bindings: { ACCESS_ISSUER: issuer, ACCESS_AUD: audience, CREATORS: [email], EVENT_GRANTS: {} },
+        bindings: { ACCESS_ISSUER: issuer, ACCESS_AUD: audience, CREATORS: [email], EVENT_GRANTS: {}, PUBLIC_HOSTNAME:'screens.derby.test' },
         outboundService: request => request.url === issuer + '/cdn-cgi/access/certs'
           ? Response.json({ keys: [key] }) : new Response(null, { status: 403 }),
       },
@@ -98,6 +98,10 @@ async function checkWebsite({ clientDirectory, serverBundle, rootDir }) {
     const origin = await runtime.ready
     const app = await runtime.getWorker('race-app')
     assert.equal((await app.fetch(new URL('/api/session', origin))).status, 401)
+    assert.equal((await app.fetch('https://screens.derby.test/api/session')).status, 404)
+    const shell = await app.fetch('https://screens.derby.test/index.html', {redirect:'manual'})
+    assert.equal(shell.status, 200, 'Public Workbox installation requires the spectator shell.')
+    assert.match(shell.headers.get('Content-Type') ?? '', /text\/html/)
     const browser = await chromium.launch()
     try {
       const primary = await browser.newContext()

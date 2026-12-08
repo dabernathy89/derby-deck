@@ -22,6 +22,7 @@ export function useRaceStatus(store: DerbyStore, onConfirmed: () => void) {
   // syncStatus alone only acknowledges the session's durable local leader.
   void store.eventsStream().pipe(
     Stream.runForEach((event) => Effect.sync(() => {
+      local.value = store.syncStatus()
       confirmed.value = event.seqNum.global
       networkError.value = false
       onConfirmed()
@@ -30,6 +31,12 @@ export function useRaceStatus(store: DerbyStore, onConfirmed: () => void) {
   ).catch(() => { if (!signal.aborted) networkError.value = true })
   onScopeDispose(() => controller.abort())
 
+  // A status notification can precede the final local leader acknowledgement.
+  // Read back that acknowledgement while a write is pending, including offline.
+  const checkPending = window.setInterval(() => {
+    if (!local.value.isSynced) local.value = store.syncStatus()
+  }, 500)
+  onScopeDispose(() => clearInterval(checkPending))
   const cloudStatus = computed(() => {
     if (networkError.value) return 'Sync needs attention'
     if (!connected.value) return 'Waiting for cloud connection'
@@ -42,5 +49,6 @@ export function useRaceStatus(store: DerbyStore, onConfirmed: () => void) {
     refreshLocal: () => { local.value = store.syncStatus() },
     localStatus: computed(() => local.value.isSynced ? 'Saved on this device' : 'Saving on this device'),
     cloudStatus,
+    confirmed,
   }
 }

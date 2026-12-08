@@ -33,6 +33,7 @@ describe('Cloudflare Access and the synchronization Worker', () => {
     app = await createRuntime('index.ts', {
       port: 0, bindings: {
         ACCESS_ISSUER: issuer, ACCESS_AUD: audience, CREATORS: [operator], EVENT_GRANTS: { [storeId]: { [viewer]: 'viewer' } },
+        PUBLIC_HOSTNAME:'screens.derby.test',
       },
       outboundService: (request: Request) => request.url === `${issuer}/cdn-cgi/access/certs`
         ? Response.json({keys:[publicKey]}) : new Response(null, { status: 404 }),
@@ -51,6 +52,43 @@ describe('Cloudflare Access and the synchronization Worker', () => {
     })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ role: 'viewer' })
+  })
+  it('pairs a screen and serves only its assigned public projection across eviction', async () => {
+    const display = 'https://screens.derby.test/api/screen/' + storeId
+    const controls = 'https://private.derby.test/api/events/' + storeId + '/displays'
+    const jwt = await assertion(operator)
+    const observer = await assertion(viewer)
+    const send = (url:string, method:string, data:unknown, token = jwt) => app.dispatchFetch(url,{
+      method, headers:{'Content-Type':'application/json','Cf-Access-Jwt-Assertion':token},body:JSON.stringify(data),
+    })
+    const opened = await (await app.dispatchFetch(display + '/open',{method:'POST'})).json() as {code:string;token:string}
+    const second = await (await app.dispatchFetch(display + '/open',{method:'POST'})).json() as {code:string;token:string}
+    expect(opened.code).toHaveLength(6)
+    expect(second.code).not.toBe(opened.code)
+    const state = (token:string, suffix = '') => app.dispatchFetch(display + '/state' + suffix, {headers:{Authorization:'Bearer ' + token}})
+    expect(await (await state(second.token)).json()).toMatchObject({name:null,assignment:null,frame:null})
+    expect((await app.dispatchFetch('https://screens.derby.test/api/session')).status).toBe(404)
+    expect((await app.dispatchFetch(controls)).status).toBe(401)
+    expect((await send(controls + '/pair','POST',{code:opened.code,name:'Hall'},observer)).status).toBe(403)
+    const paired = await (await send(controls + '/pair','POST',{code:opened.code,name:'Hall'})).json() as {id:string}
+    const assignment = {raceId:'main',content:'on-deck',denId:null}
+    const set = await send(controls + '/' + paired.id + '/assignment','PUT',{version:0,assignment})
+    expect(set.status).toBe(200)
+    const frame = {raceName:'Main',group:'',heatNumber:2,finishedHeats:0,totalHeats:6,state:'racing',
+      rows:[{number:11,racer:'Avery',car:'Blue',den:'Wolves',photo:null,lane:1,place:null,score:null,tie:false}]}
+    const snapshot = controls + '/' + paired.id + '/snapshot'
+    expect((await send(snapshot,'PUT',{version:1,revision:15,frame:{...frame,rows:[{...frame.rows[0],weightOz:4.95}]}})).status).toBe(400)
+    expect((await send(snapshot,'PUT',{version:1,revision:15,frame})).status).toBe(200)
+    expect((await send(snapshot,'PUT',{version:1,revision:12,frame:{...frame,raceName:'Previous'}})).status).toBe(200)
+    await app.unsafeEvictDurableObject('derby-deck-local','EventOutputs',{name:storeId})
+    const first = await (await state(opened.token)).json() as {name:string;version:string;frame:typeof frame}
+    expect(first).toMatchObject({name:'Hall',assignment,frame})
+    expect(await (await state(opened.token,'?since=' + first.version)).json()).not.toHaveProperty('frame')
+    expect(await (await state(second.token)).json()).toMatchObject({name:null,frame:null})
+    const changed = await send(controls + '/' + paired.id + '/assignment','PUT',{version:1,assignment:{...assignment,raceId:'outlaw'}})
+    expect(changed.status).toBe(200)
+    expect((await send(snapshot,'PUT',{version:1,revision:20,frame})).status).toBe(409)
+    expect(await (await state(opened.token)).json()).toMatchObject({assignment:{raceId:'outlaw'},frame:null})
   })
   it('enforces event membership when upgrading a WebSocket', async () => {
     const otherStore = storeId.slice(0, 33) + crypto.randomUUID()

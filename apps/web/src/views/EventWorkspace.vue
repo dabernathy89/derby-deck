@@ -9,6 +9,10 @@ import { useResultReceipts } from '../result-receipts'
 import Readiness from '../Readiness.vue'
 import RaceView from './RaceView.vue'
 import TrackRaceView from './TrackRaceView.vue'
+import StandingsView from './StandingsView.vue'
+import DisplayManager from './DisplayManager.vue'
+import { useDisplayPresenter } from '../displays'
+import { makeDisplayFrame } from '../display-frame'
 import SetupView from './SetupView.vue'
 import RosterView from './RosterView.vue'
 import CheckInView from './CheckInView.vue'
@@ -31,10 +35,13 @@ function openMenu(group: typeof menuGroup.value) { menu.value = !(menu.value && 
 const statusOpen = ref(false)
 const copied = ref('')
 const eventLinks = [['setup','Setup'],['roster','Roster'],['check-in','Check-in'],['entries','Entries']] as const
-const currentTitle = computed(() => eventLinks.find(([key]) => key === section.value)?.[1] ?? selectedRace.value?.name ?? 'Event')
-const { localStatus, cloudStatus, refreshLocal } = useRaceStatus(props.store, () => emit('confirmed'))
+const resultLinks = [['standings','Standings']] as const
+const currentTitle = computed(() => [...eventLinks,...resultLinks,['displays','Displays']].find(([key]) => key === section.value)?.[1] ?? selectedRace.value?.name ?? 'Event')
+const { localStatus, cloudStatus, refreshLocal, confirmed } = useRaceStatus(props.store, () => emit('confirmed'))
 const receiptStatus = useResultReceipts(props.store, computed(()=>writable.value && !!event.value && event.value.kind!=='rehearsal'), localStatus)
 const sharing = computed(() => props.expired ? 'Sign in to share results' : props.syncIssue === 'mismatch' ? 'Cloud history changed' : props.syncIssue ? 'Sync needs attention' : cloudStatus.value)
+const publishedRevision = computed(()=>sharing.value==='Synced' ? confirmed.value : null)
+useDisplayPresenter(props.store,writable,publishedRevision,assignment=>makeDisplayFrame(props.store,assignment))
 watch(() => route.fullPath, () => { menu.value = false; statusOpen.value = false })
 watch(event, value => { if (value) void rememberName(props.store.storeId, value.name) }, { immediate:true })
 function progress(id: string) {
@@ -74,18 +81,22 @@ async function copy() {
         </div><div v-show="!menu || menuGroup==='all' || menuGroup==='Races'"><h2>Races</h2>
         <RouterLink v-for="r in races" :key="r.id" :to="{path:base+'/race',query:{race:r.id}}" :aria-current="section==='race' && r.id===selectedRace?.id ? 'page' : undefined">{{ r.name }}<small>{{ progress(r.id) }}</small></RouterLink>
         <p v-if="!races.length" class="nav-hint">No races added. <RouterLink :to="base+'/setup'">Open setup</RouterLink></p></div>
+        <div v-show="!menu || menuGroup==='all' || menuGroup==='Show'"><h2>Show</h2><RouterLink :to="base+'/displays'" :aria-current="section==='displays'?'page':undefined">Displays</RouterLink></div>
+        <div v-show="!menu || menuGroup==='all' || menuGroup==='Results'"><h2>Results</h2><RouterLink v-for="[key,label] in resultLinks" :key="key" :to="base+'/'+key" :aria-current="section===key?'page':undefined">{{ label }}</RouterLink></div>
       </nav>
       <section class="workspace-content">
         <SetupView v-if="section==='setup'" :store="store" :writable="writable" @changed="refreshLocal" />
         <RosterView v-else-if="section==='roster'" :store="store" :writable="writable" @changed="refreshLocal" />
         <CheckInView v-else-if="section==='check-in'" :store="store" :writable="writable" @changed="refreshLocal" />
         <EntriesView v-else-if="section==='entries'" :store="store" :writable="writable" :race-id="selectedRace?.id" @changed="refreshLocal" />
-        <TrackRaceView v-else-if="section==='race' && selectedRace" :key="selectedRace.id" :store="store" :race-id="selectedRace.id" :operator="grant.operator ?? grant.namespace" :sharing="sharing" :writable="writable" @changed="refreshLocal" />
+        <StandingsView v-else-if="section==='standings'" :store="store" :race-id="selectedRace?.id" />
+        <DisplayManager v-else-if="section==='displays'" :store="store" :writable="writable" />
+        <TrackRaceView v-else-if="section==='race' && selectedRace" :key="selectedRace.id" :store="store" :race-id="selectedRace.id" :operator="grant.operator ?? grant.namespace" :sharing="sharing" :saved-locally="localStatus.startsWith('Saved')" :writable="writable" @changed="refreshLocal" />
         <p v-else>Page unavailable. <RouterLink :to="base+'/setup'">Open event setup</RouterLink></p>
       </section>
     </div>
     <nav class="phone-sections" aria-label="Sections">
-      <button v-for="group in (['Event','Races'] as const)" :key="group" :aria-expanded="menu && menuGroup===group" @click="openMenu(group)">{{ group }}</button>
+      <button v-for="group in (['Event','Races','Show','Results'] as const)" :key="group" :aria-expanded="menu && menuGroup===group" @click="openMenu(group)">{{ group }}</button>
     </nav>
   </template>
 </template>

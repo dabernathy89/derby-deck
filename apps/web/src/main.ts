@@ -10,6 +10,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Home },
+    { path: '/display/:storeId', component: () => import('./views/DisplayScreen.vue'), props: true, meta: { spectator:true } },
     { path: '/events/:storeId/:section?', component: EventView, props: route => ({ storeId: route.params.storeId }) },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

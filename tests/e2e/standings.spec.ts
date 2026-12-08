@@ -1,0 +1,35 @@
+import { expect, test } from './fixture'
+import { button, field, openRace, prepareMeet, section } from './meet-workflow'
+
+test('a scorer reviews a corrected heat, a precision tie and standings within one den', async ({ page, meet }, info) => {
+  await prepareMeet(page, meet)
+  await openRace(page, 'Main')
+  await button(page, 'Generate schedule').click()
+  await button(page, 'Start racing').click()
+  await button(page, 'Enter results by hand').click()
+  await field(page, 'Lane 1 time (seconds)').fill('3.0210')
+  await field(page, 'Lane 2 time (seconds)').fill('3.0200')
+  await button(page, 'Save heat 1').click()
+  await button(page, 'Correct result').click()
+  await field(page, 'Lane 1 time (seconds)').fill('3.0200')
+  await button(page, 'Save correction').click()
+  await button(page, 'Back to race').click()
+  await section(page, 'Standings')
+  await expect(page.getByRole('status').filter({ hasText: 'Provisional' })).toContainText('1 of 2 heats run')
+  const standings = page.getByRole('table')
+  await expect(standings.getByRole('row', { name: /Jamie Fox/ })).toContainText('1st Tie')
+  await expect(standings.getByRole('row', { name: /Avery Reed/ })).toContainText('1st Tie')
+  await standings.getByRole('button', { name: /Avery Reed/ }).click()
+  await page.getByText('2 recorded results').click()
+  await expect(page.getByText(/Correction · 3.0200 · Selected result/)).toBeVisible()
+  await expect(page.getByText(/Manual result · 3.0210 · Does not count/)).toBeVisible()
+  await button(page, 'Back to standings').click()
+  await button(page, 'Lions').click()
+  await expect(standings.getByRole('row', { name: /Avery Reed/ })).toContainText('1st')
+  await expect(standings.getByRole('button', { name: /Jamie Fox/ })).toHaveCount(0)
+  for (const [width, height] of [[1440,900],[1180,820],[390,844]]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath('standings-' + width + '.png') })
+  }
+})
