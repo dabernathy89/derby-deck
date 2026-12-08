@@ -16,6 +16,8 @@ The production browser tests live in [tests/e2e](../tests/e2e). The [signed rele
 
 The [district race rehearsal](../tests/e2e/district-race.spec.ts) enters 96 cars from four packs and 12 dens into a four-lane race. It verifies all 384 lane assignments, records 96 simulated finishes, reviews an eight-car den, confirms its awards and checks them on a fresh profile. The district recorder’s pack CSV contains the 24 expected racers and all four heats per car. A separate roster transfer exercises 240 cars with profiles connected before, during and after import.
 
+On December 8, 2026 the frozen install, TypeScript checks and production build passed with Node 24.23.0 and pnpm 10.34.9. Vitest passed 41 tests and Playwright passed all 22 production-browser rehearsals. The signed Alchemy release check and the stored-profile upgrade check both passed against local backends.
+
 ## Worked examples and decisions
 
 - **Check-in.** P1.1 illustrates den numbering blocks. P4 assigns the next free event-wide number. Registration and import leave the number empty. A clerk can select a different available number. If two disconnected stations issue the same physical label, reconnection keeps one assignment, preserves the other inspection and identifies the two cars for relabeling.
@@ -24,6 +26,7 @@ The [district race rehearsal](../tests/e2e/district-race.spec.ts) enters 96 cars
 - **Place-based scoring.** On a four-lane track, finishes of 1, 2, 1 and 3 average 1.75 and display 13 points. Dropping the slowest displays 11 points. Taking the best heat displays 4 points. With only one heat, the drop-slowest method uses its placing provisionally and shows zero retained points.
 - **Precision.** Times of 9.9990, 3.2260, 3.2190 and 3.2130 average 4.91425. The scorer sees 4.914 at three decimals or 4.9143 at four. At three decimals, 3.0251 and 3.0254 share a place. Within a tie the list orders racers by surname.
 - **Awards.** Three award slots and standings of 1, 2, 2, 4 produce four awards labeled 1, 2 (tie), 2 (tie), 3. The one-award-per-racer option applies within a race. Confirming a group reserves its recipients before the next group is confirmed. A changed result requires affected groups to be reviewed again.
+- **Audience and roles.** A paired display receives its assigned race’s car numbers, car names, car photos, racer names and dens, with lane or ranking details for the selected view. Operators can download private reports with full racer names. The event operator grant covers award confirmation and family publication, so one volunteer can perform both jobs.
 - **Family publication.** F3.1 illustrates a phone preview with photos, abbreviated names and dens selected. New publications start with place and car number. The organizer can also allow a car photo, den, score or racer name, including first name with last initial. Confirming awards and publishing a snapshot require separate actions. Pending corrections stay private until published.
 
 ## Equipment and operating limits
