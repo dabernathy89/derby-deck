@@ -12,6 +12,7 @@
     "@derby-deck/domain": "workspace:*",
     "@derby-deck/timing": "workspace:*",
     "@livestore/adapter-web": "0.5.1",
+    "@livestore/common": "0.5.1",
     "@livestore/livestore": "0.5.1",
     "@livestore/sync-cf": "0.5.1",
     "@livestore/wa-sqlite": "0.5.1",

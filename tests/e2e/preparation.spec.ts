@@ -150,28 +150,40 @@ test('a district clerk imports two packs, checks in two cars for one racer and r
     } finally { await spare.close() }
   })
 
-test('a district roster with 240 cars reaches a second profile', async ({page,browser,meet})=>{
-  await openHome(page,meet)
-  await field(page,'Event type').selectOption('district')
-  await field(page,'Event name').fill('District roster rehearsal')
-  await button(page,'Create event').click()
+test('a district roster with 240 cars reaches existing, joining and late profiles', async ({ page, browser, meet }) => {
+  await openHome(page, meet)
+  await field(page, 'Event type').selectOption('district')
+  await field(page, 'Event name').fill('District roster rehearsal')
+  await button(page, 'Create event').click()
   await expect(page.getByTestId('event-title')).toBeVisible()
-  const url=page.url()
-  await openSection(page,'Roster')
-  const rows=Array.from({length:240},(_,i)=>{
-    const pack=Math.floor(i/24)+1
-    const den=(Math.floor(i/4)%6)+1
-    return ['Pack '+pack,'Den '+den,'Racer '+i,'Car '+i,'r'+i,'c'+i].join(',')
-  })
-  await importRoster(page,['pack,den,racer,car,racerKey,carKey',...rows].join('\n'))
-  await expect(page.getByRole('status').filter({hasText:'240 added'})).toBeVisible()
-  await button(page,'Confirm import').click()
-  await expect(page.getByText(/240 racers · 240 cars/)).toBeVisible()
-  const spare=await browser.newPage()
+  await openSection(page, 'Roster')
+  const rosterUrl = page.url()
+
+  const early = await browser.newPage()
+  const joining = await browser.newPage()
+  const late = await browser.newPage()
   try {
-    await spare.goto(url+'/roster')
-    await expect(spare.getByText(/240 racers · 240 cars/)).toBeVisible({timeout:40000})
-    await field(spare,'Search roster').fill('Car 239')
-    await expect(spare.getByRole('row').filter({hasText:'Racer 239'})).toContainText('Pack 10 · Den 6')
-  } finally {await spare.close()}
+    await early.goto(rosterUrl)
+    await expect(early.getByTestId('event-title')).toHaveText('District roster rehearsal')
+    const rows = Array.from({ length: 240 }, (_, i) => {
+      const pack = Math.floor(i / 24) + 1
+      const den = (Math.floor(i / 4) % 6) + 1
+      return ['Pack ' + pack, 'Den ' + den, 'Racer ' + i, 'Car ' + i, 'r' + i, 'c' + i].join(',')
+    })
+    await importRoster(page, ['pack,den,racer,car,racerKey,carKey', ...rows].join('\n'))
+    await expect(page.getByRole('status').filter({ hasText: '240 added' })).toBeVisible()
+    await button(page, 'Confirm import').click()
+    await joining.goto(rosterUrl)
+    await expect(page.getByText(/240 racers · 240 cars/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Synced. Sync details', exact: true })).toBeVisible({ timeout: 40000 })
+    await late.goto(rosterUrl)
+
+    for (const observer of [early, joining, late]) {
+      await expect(observer.getByText(/240 racers · 240 cars/)).toBeVisible({ timeout: 40000 })
+      await field(observer, 'Search roster').fill('Car 239')
+      await expect(observer.getByRole('row').filter({ hasText: 'Racer 239' })).toContainText('Pack 10 · Den 6')
+    }
+  } finally {
+    await Promise.all([early.close(), joining.close(), late.close()])
+  }
 })

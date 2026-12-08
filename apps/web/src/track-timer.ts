@@ -8,7 +8,10 @@ interface SerialPort {
   writable: WritableStream<Uint8Array> | null
 }
 
-export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
+type AcceptReading = (receipt: TrackReceipt) => boolean
+interface Request { command: TrackCommand; accept?: AcceptReading }
+
+export function useTrackTimer() {
   const kind = ref<'simulator' | 'serial'>('simulator')
   const status = ref<'connected' | 'disconnected'>('connected')
   const report = ref<TrackLane[]>([])
@@ -17,7 +20,7 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let readTask: Promise<void> | undefined
   let writeTask: Promise<void> | undefined
-  let command: TrackCommand | undefined
+  let pending: Request | undefined
   let attempt = 0
   let disposed = false
   let connecting = false
@@ -27,7 +30,7 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
     const old = port
     const reading = readTask
     const writing = writeTask
-    command = undefined
+    pending = undefined
     status.value = 'disconnected'
     port = undefined
     await reader?.cancel().catch(() => {})
@@ -51,27 +54,28 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
     report.value = []
   }
 
-  function deliver(result: TrackReceipt, target: TrackCommand) {
-    if (target.action === 'test') report.value = result.lanes
-    else onFinish(result)
+  function deliver(result: TrackReceipt, request: Request) {
+    if (request.command.action === 'test') report.value = result.lanes
+    // A bridge may replay the initial receipt before delivering the requested rerun.
+    else if (request.accept?.(result) && pending === request) pending = undefined
   }
 
   async function receive(opened: SerialPort, input: ReadableStreamDefaultReader<Uint8Array>) {
     const decoder = new TextDecoder()
-    let pending = ''
+    let buffer = ''
     try {
       while (opened === port && !disposed) {
         const { done, value } = await input.read()
         if (done) break
-        pending += decoder.decode(value, { stream: true })
-        const lines = pending.split('\n')
-        pending = lines.pop()!
-        if (pending.length > 64_000) throw new Error('Timer message too long.')
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop()!
+        if (buffer.length > 64_000) throw new Error('Timer message too long.')
         for (const line of lines) {
-          if (!command || !line.trim() || opened !== port) continue
+          if (!pending || !line.trim() || opened !== port) continue
           try {
             if (line.length > 64_000) throw new Error('The timer reading is too long. Enter results by hand.')
-            deliver(decodeTrackReceipt(line, command), command)
+            deliver(decodeTrackReceipt(line, pending.command), pending)
             error.value = ''
           } catch (cause) {
             error.value = cause instanceof SyntaxError ? 'The timer reading could not be read. Enter results by hand.' :
@@ -87,7 +91,7 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
       if (opened === port) {
         port = undefined
         status.value = 'disconnected'
-        command = undefined
+        pending = undefined
         error.value = 'Timer disconnected. Reconnect it or enter results by hand.'
         await writeTask?.catch(() => {})
         await opened.close().catch(() => {})
@@ -124,21 +128,22 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
     } finally { connecting = false }
   }
 
-  async function send(next: TrackCommand) {
+  async function send(next: TrackCommand, accept?: AcceptReading) {
     if (status.value !== 'connected') { error.value = 'Reconnect the timer or enter results by hand.'; return }
     error.value = ''
-    if (kind.value === 'simulator') { deliver(simulateTrack(next, ++attempt), next); return }
+    const request = { command:next, accept }
+    if (kind.value === 'simulator') { deliver(simulateTrack(next, ++attempt), request); return }
     if (writeTask) { error.value = 'Wait for the current timer command to finish.'; return }
     const target = port
     if (!target?.writable) { status.value = 'disconnected'; error.value = 'Reconnect the timer or enter results by hand.'; return }
-    command = next
+    pending = request
     const writer = target.writable.getWriter()
     writeTask = writer.write(new TextEncoder().encode(JSON.stringify(next) + '\n'))
     try { await writeTask }
     catch {
       if (target === port) {
         status.value = 'disconnected'
-        command = undefined
+        pending = undefined
         error.value = 'The timer did not receive the command. Reconnect it or enter results by hand.'
       }
     } finally {
@@ -151,6 +156,6 @@ export function useTrackTimer(onFinish: (receipt: TrackReceipt) => void) {
   return {
     kind, status, report, error, selectSimulator, connectSerial, disconnect,
     test: (lanes: readonly number[]) => { report.value = []; return send({ action:'test', heatId:'test-' + crypto.randomUUID(), mode:'time', lanes }) },
-    run: (heatId: string, mode: ResultMode, lanes: readonly number[]) => send({ action:'arm', heatId, mode, lanes }),
+    run: (heatId: string, mode: ResultMode, lanes: readonly number[], accept: AcceptReading) => send({ action:'arm', heatId, mode, lanes }, accept),
   }
 }

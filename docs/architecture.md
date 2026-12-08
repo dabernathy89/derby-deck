@@ -14,6 +14,8 @@ The app uses a thin Vue composable over the public query and subscription APIs. 
 
 A synchronous commit updates the screen. “Saved on this device” follows LiveStore's session-to-leader acknowledgment on the persistent adapter. Cloud confirmation uses the backend-confirmed events stream and the connection state. The same-origin official WebSocket provider owns replication, rebasing, retry and reconnection. A disconnected station can keep recording. Opening another event changes stores. [Syncing](https://docs.livestore.dev/building-with-livestore/syncing/) · [Cloudflare provider](https://docs.livestore.dev/sync-providers/cloudflare/)
 
+When a new station joins during a bulk import, the 0.5.1 provider can deliver the same committed events in both its history pages and its live broadcasts. The worker accepts each sequence once per pull. A missing parent asks the LiveStore leader to retry from its last durable cursor. The roster rehearsal covers stations already connected, joining during the upload and opening the event after sync.
+
 Workbox precaches the application shell and serves offline navigation at event URLs. Authentication and sync endpoints stay outside navigation fallback. Updates wait for existing windows to close. Retain historical event definitions when evolving the schema, introduce new versions for incompatible payloads, and exercise replay against saved event histories before release. Unknown event versions fail closed so operators can update the app before working with incompatible data.
 
 ## Access and device trust
@@ -40,5 +42,7 @@ The built-in physical transport is a local Web Serial bridge. Timer communicatio
 ### Track timer wire format
 
 A prepared laptop can select the simulator or connect to a compatible USB serial timer bridge through Web Serial. The bridge uses 115200 baud and newline-delimited UTF-8 JSON. The operator initiates each test or arms a heat. The app sends, for example, `{"action":"arm","heatId":"main-3","mode":"time","lanes":[1,3]}`. A test uses `"action":"test"` and a distinct test heat ID. A test reading appears in the timer check only.
+
+Each arm accepts one new complete reading. A repeated delivery of an earlier attempt leaves an explicitly armed rerun waiting for its new reading. Once that new result is recorded, the operator must arm another run before the app accepts further results.
 
 The bridge returns one complete line for the armed heat, for example `{"id":"gym-01:attempt-174","heatId":"main-3","lanes":[{"lane":1,"elapsedTicks":31234},{"lane":3,"elapsedTicks":99990}]}`. One tick is 0.0001 seconds. Supply the timer's configured DNF time for a timed-out lane. In finish-place mode each occupied lane supplies its positive integer `place`. The bridge must persist a source-qualified attempt ID across redelivery; a later physical run gets a new ID. Check the actual timer's protocol and verify a finish, DNF, redelivery and cable removal with the meet's equipment before using it.

@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
+import { makeInMemoryAdapter } from '@livestore/adapter-web'
+import { createStorePromise } from '@livestore/livestore'
+import { initializeRehearsal, recordRun, schema, tables } from '@derby-deck/domain'
 import type { TrackCommand, TrackReceipt } from '@derby-deck/timing'
 import { useTrackTimer } from './track-timer'
 
@@ -23,7 +26,8 @@ it('receives split frames, routes test results separately and reports unplugging
   vi.stubGlobal('navigator', { serial: { requestPort: async () => port } })
   const scope = effectScope()
   const finishes: TrackReceipt[] = []
-  const timer = scope.run(() => useTrackTimer(result => finishes.push(result)))!
+  const timer = scope.run(useTrackTimer)!
+  const accept = (result: TrackReceipt) => { finishes.push(result); return true }
   try {
     await timer.connectSerial()
     expect(port.open).toHaveBeenCalledWith({ baudRate: 115200 })
@@ -34,22 +38,21 @@ it('receives split frames, routes test results separately and reports unplugging
     port.receive(testReading.slice(17) + '\r\n')
     await vi.waitFor(() => expect(timer.report.value).toHaveLength(2))
     expect(finishes).toHaveLength(0)
-    await timer.run('heat-3','time',[1,3])
+    await timer.run('heat-3','time',[1,3],accept)
     port.receive(JSON.stringify({id:'gym/5',heatId:'heat-3',lanes:lines.slice(0,1)}) + '\n')
     await vi.waitFor(() => expect(timer.error.value).toContain('every occupied lane'))
     expect(finishes).toHaveLength(0)
     const reading = JSON.stringify({id:'gym/5',heatId:'heat-3',lanes:lines}) + '\n'
     port.receive(reading + reading)
-    await vi.waitFor(() => expect(finishes).toHaveLength(2))
-    expect(finishes[0]).toEqual(finishes[1])
+    await vi.waitFor(() => expect(finishes).toHaveLength(1))
     expect(finishes[0]?.lanes[1]).toMatchObject({elapsedTicks:99990, dnf:true})
     port.unplug()
     await vi.waitFor(() => expect(timer.status.value).toBe('disconnected'))
-    await timer.run('heat-4','time',[1])
-    expect(finishes).toHaveLength(2)
+    await timer.run('heat-4','time',[1],accept)
+    expect(finishes).toHaveLength(1)
     await timer.selectSimulator()
-    await timer.run('heat-4','time',[1])
-    expect(finishes[2]?.id).toMatch(/^sim:/)
+    await timer.run('heat-4','time',[1],accept)
+    expect(finishes[1]?.id).toMatch(/^sim:/)
   } finally { scope.stop() }
 })
 
@@ -58,7 +61,7 @@ it('keeps the chosen simulator when an older serial device chooser completes lat
   let grant!: (value: typeof port) => void
   vi.stubGlobal('navigator', { serial: { requestPort: () => new Promise(resolve => { grant = resolve }) } })
   const scope = effectScope()
-  const timer = scope.run(() => useTrackTimer(() => {}))!
+  const timer = scope.run(useTrackTimer)!
   try {
     const connecting = timer.connectSerial()
     await timer.selectSimulator()
@@ -68,4 +71,41 @@ it('keeps the chosen simulator when an older serial device chooser completes lat
     expect(timer.kind.value).toBe('simulator')
     expect(timer.status.value).toBe('connected')
   } finally { scope.stop() }
+})
+
+it('records one attempt per arm and keeps a rerun armed after an old receipt is delivered again', async () => {
+  const port = serialPort()
+  vi.stubGlobal('navigator', { serial: { requestPort: async () => port } })
+  const store = await createStorePromise({storeId:crypto.randomUUID(),schema,adapter:makeInMemoryAdapter(),disableDevtools:true})
+  const scope = effectScope()
+  const timer = scope.run(useTrackTimer)!
+  const heatId = 'main-1'
+  const frame = (id: string, ticks: number) => JSON.stringify({
+    id, heatId, lanes: [{ lane:1,elapsedTicks:ticks }, { lane:2,elapsedTicks:31002 }],
+  }) + '\n'
+  function arm(previousId: string | null) {
+    return timer.run(heatId,'time',[1,2], receipt => recordRun(store, {
+      ...receipt, source:'timer', kind:previousId ? 'rerun' : 'initial', previousId,
+      actor:'Timer operator', recordedAt:new Date().toISOString(),
+    }))
+  }
+  try {
+    initializeRehearsal(store, 'Meet')
+    await timer.connectSerial()
+    await arm(null)
+    const original = frame('attempt-1',31001)
+    port.receive(original + original + frame('unarmed-2',31003))
+    await vi.waitFor(() => expect(store.query(tables.runs.count())).toBe(1))
+    expect(store.query(tables.heats.where({id:heatId}).first())).toMatchObject({resultId:'serial:attempt-1',conflicted:false})
+
+    await arm('serial:attempt-1')
+    port.receive(original + frame('attempt-3',30001) + frame('unarmed-4',30002))
+    await vi.waitFor(() => expect(store.query(tables.runs.count())).toBe(2))
+    expect(store.query(tables.runs.where({id:'serial:attempt-3'}).first())).toMatchObject({kind:'rerun',previousId:'serial:attempt-1'})
+    expect(store.query(tables.heats.where({id:heatId}).first())).toMatchObject({resultId:'serial:attempt-3',conflicted:false})
+    expect(port.sent.map(command => command.action)).toEqual(['arm','arm'])
+  } finally {
+    scope.stop()
+    await store.shutdownPromise()
+  }
 })

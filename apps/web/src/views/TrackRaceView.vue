@@ -59,7 +59,6 @@ const selected = computed(() => heats.value.find(heat => heat.id === editingId.v
 const records = computed(() => allRuns.value.filter(row => row.heatId === editingId.value).sort((a,b) => (a.recordedAt ?? '').localeCompare(b.recordedAt ?? '') || a.id.localeCompare(b.id)))
 const sharingLabel = computed(() => props.sharing === 'Synced' ? 'Shared with sync service' : props.sharing)
 type Heat = typeof heats.value[number]
-let armed: { heatId:string; previousId:string|null } | undefined
 
 function changed() {
   emit('changed')
@@ -89,22 +88,24 @@ function manual(lanes: RunLane[], previousId: string|null, correction: boolean) 
     message.value = 'Heat ' + heat.number + ' recorded.'
   })
 }
-const timer = useTrackTimer(receipt => {
-  if (!armed || receipt.heatId !== armed.heatId || !props.writable) return
-  const prior = armed.previousId
-  act(() => {
-    recordRun(store, {...receipt, previousId:prior, source:'timer', kind:prior ? 'rerun' : 'initial', actor:props.operator, recordedAt:new Date().toISOString()})
-    if (page.value === 'rerun') page.value = 'record'
-    const heat = heats.value.find(heat => heat.id === receipt.heatId)
-    message.value = heat ? 'Heat ' + heat.number + ' recorded.' : ''
-  })
-})
+const timer = useTrackTimer()
 const timerName = computed(() => timer.kind.value === 'simulator' ? 'Simulator' : 'USB serial timer')
 async function arm(heat: Heat) {
   if (!props.writable || !race.value) return
   failure.value = ''
-  armed = {heatId:heat.id, previousId:heat.resultId}
-  try { await timer.run(heat.id, race.value.mode, heat.lanes.map(row => row.lane)) }
+  const previousId = heat.resultId
+  try {
+    await timer.run(heat.id, race.value.mode, heat.lanes.map(row => row.lane), receipt => {
+      if (!props.writable) return false
+      const recorded = recordRun(store, {...receipt, previousId, source:'timer', kind:previousId ? 'rerun' : 'initial', actor:props.operator, recordedAt:new Date().toISOString()})
+      if (recorded) {
+        if (page.value === 'rerun') page.value = 'record'
+        message.value = 'Heat ' + heat.number + ' recorded.'
+        changed()
+      }
+      return recorded
+    })
+  }
   catch (cause) { failure.value = messageFor(cause) }
 }
 function generate() {

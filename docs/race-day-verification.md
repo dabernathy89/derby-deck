@@ -14,6 +14,8 @@ The **Derby Deck PWA** Penpot file supplies the layout and navigation. Pages 00 
 
 The production browser tests live in [tests/e2e](../tests/e2e). The [signed release check](release-check.md) runs the Alchemy bundle locally. Real MVP browser storage was also exercised by recording a finish offline with the old build, upgrading the same profile, reopening its event offline and transferring the pending result to another profile after reconnection.
 
+The [district race rehearsal](../tests/e2e/district-race.spec.ts) enters 96 cars from four packs and 12 dens into a four-lane race. It verifies all 384 lane assignments, records 96 simulated finishes, reviews an eight-car den, confirms its awards and checks them on a fresh profile. The district recorder’s pack CSV contains the 24 expected racers and all four heats per car. A separate roster transfer exercises 240 cars with profiles connected before, during and after import.
+
 ## Worked examples and decisions
 
 - **Check-in.** P1.1 illustrates den numbering blocks. P4 assigns the next free event-wide number. Registration and import leave the number empty. A clerk can select a different available number. If two disconnected stations issue the same physical label, reconnection keeps one assignment, preserves the other inspection and identifies the two cars for relabeling.

@@ -9,7 +9,7 @@ export function recordRun(store: DerbyStore, run: Run) {
   const existing = store.query(tables.runs.where({id:run.id}).first())
   if (existing) {
     if (existing.heatId !== run.heatId) throw new Error('This reading belongs to another heat.')
-    return
+    return false
   }
   if (!Schema.is(events.runRecorded.schema)(run)) throw new Error('Check the lane results, operator and recording time.')
   const heat = store.query(tables.heats.where({id:run.heatId}).first())
@@ -26,6 +26,7 @@ export function recordRun(store: DerbyStore, run: Run) {
   const problem = runLanesProblem(race.mode, occupied, run.lanes)
   if (problem) throw new Error(problem)
   store.commit(events.runRecorded(run))
+  return true
 }
 
 export function chooseRun(store: DerbyStore, heatId: string, resultId: string, actor: string, expectedResultId: string) {

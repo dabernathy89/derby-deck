@@ -1,6 +1,7 @@
 import { makeWorker } from '@livestore/adapter-web/worker'
 import { makeWsSync } from '@livestore/sync-cf/client'
-import { Effect, Stream } from 'effect'
+import { Effect, Option, Stream } from 'effect'
+import { contiguousPullPages } from './pull-pages'
 import { schema } from './schema'
 
 const url = new URL('/api/sync', location.href)
@@ -17,7 +18,10 @@ const observedCloud: typeof cloud = (args) => cloud(args).pipe(Effect.map((backe
   })
   return {
     ...backend,
-    pull: (...params) => backend.pull(...params).pipe(Stream.tapError((error) => report(error))),
+    pull: (cursor, options) => Stream.suspend(() => backend.pull(cursor, options).pipe(
+      Stream.mapEffect(contiguousPullPages(Option.getOrUndefined(cursor)?.eventSequenceNumber ?? 0)),
+      Stream.tapError((error) => report(error)),
+    )),
     push: (...params) => backend.push(...params).pipe(Effect.tapError((error) => report(error))),
   }
 }))
