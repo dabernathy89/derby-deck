@@ -33,7 +33,9 @@ Derby Deck keeps device permissions and a list of previously opened events in sm
 
 The timing interface and simulator live in a small TypeScript package. The UI subscribes to receipts and commits events. Materializers have no hardware or network side effects. Replaying a heat can never command a timer.
 
-An ordinary browser app can use suitable HTTP or WebSocket endpoints. Raw TCP requires a different runtime or a local bridge. A physical timer integration also needs to account for secure contexts, certificates, origin policy and local-network permission. Select its transport after the external timer service is specified. Communication with the timer must continue with the cloud offline. [Local network permissions](https://developer.chrome.com/blog/local-network-access) · [Direct sockets](https://developer.chrome.com/docs/iwa/direct-sockets)
+Real races store elapsed time in integer ten-thousandths of a second. Reading a rehearsal result converts its historical integer milliseconds to ticks by multiplying by ten. A race’s display precision controls rounding for scores and shared places. The original lane readings survive a change in display precision.
+
+The built-in physical transport is a local Web Serial bridge. Timer communication can continue with the cloud offline. Other timer transports can implement the same timer contract. Native TCP equipment needs a compatible bridge or runtime.
 
 ### Track timer wire format
 

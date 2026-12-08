@@ -1,6 +1,6 @@
 # Derby Deck
 
-Derby Deck is a local-first Pinewood Derby race manager. The rehearsal uses fictional racers, two races and a simulated timer. Each race has its own entries, result rules and active heat. A car keeps its number across the event.
+Derby Deck is a local-first Pinewood Derby race manager for pack and district meets. Volunteers can register cars, run multiple races, manage spectator displays, confirm awards and publish results. Each race has its own entries, scoring rules and active heat. A physical car keeps its number across the event.
 
 ## Run Derby Deck
 
@@ -19,6 +19,10 @@ Roster files can be CSV or JSON. Each row names a den, racer and car, plus a pac
 
 For a real race, assign its track in **Setup** and select the lanes in use. Choose the race from the navigation, generate its schedule, review it and start racing. The screen shows the current heat, the heat on deck and the latest recorded finish. The timer control offers a local simulator and a USB serial bridge. You can enter a whole result by hand, compare a correction, or select a run in the heat record. Open the header sync indicator to check local save, sharing and receipts from other devices.
 
+Use **Standings** to review an overall or den place and open the car’s heat record. In **Displays**, open the display link on the TV, pair its code and name it, then choose a race and either **On deck** or **Standings**. Keep a connected operator workspace open to share changes to the displays.
+
+In **Awards**, confirm the eligible groups for the announcer. **Export** creates CSV and PDF files, including offline. **Publish** previews the fields families will see on a phone. Publish explicitly to share a race, publish again to share a correction, or withdraw the family page.
+
 ### Run the sample rehearsal
 
 1. Open the app while the emulator is running. Wait for **Ready to race offline**. Select **Rehearsal with sample cars** as the event type.
@@ -34,7 +38,7 @@ A prepared operator can also create an entirely new event offline. The private c
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Build and serve the rehearsal on loopback. |
+| `pnpm dev` | Build and serve the app and sync backend on loopback. |
 | `pnpm build` | Type-check and build the production PWA, service worker, workers and local assets. |
 | `pnpm preview` | Serve the current build with the same local sync backend. |
 | `pnpm typecheck` | Check all TypeScript workspaces, infrastructure and tests. |
@@ -42,14 +46,16 @@ A prepared operator can also create an entirely new event offline. The private c
 | `pnpm exec playwright install chromium` | Install the browser for the rehearsal tests. |
 | `pnpm test:e2e` | Build and run browser rehearsals with temporary local Worker state. |
 | `pnpm test:release` | Exercise the Alchemy production bundle locally with signed test assertions. |
+| `pnpm test:upgrade` | Upgrade an MVP browser profile containing a pending offline result and share it with a second laptop. |
 
-For UI development, start the backend with `PORT=8787 pnpm preview` after the first build, then run `pnpm --filter @derby-deck/web dev` in a second terminal. Use the production build for offline rehearsals. The Vite development server includes LiveStore developer tools.
+For UI development, start the backend with `pnpm preview` on its default port 4173 after the first build, then run `pnpm --filter @derby-deck/web dev` in a second terminal. Open the URL printed by Vite. Use the production build for offline rehearsals. The Vite development server includes LiveStore developer tools.
 
 ## Project references
 
 - [Architecture and recovery](docs/architecture.md)
 - [Cloud configuration and deployment](docs/backend.md)
 - [Local release check](docs/release-check.md)
+- [Race-day workflows and worked scoring examples](docs/race-day-verification.md)
 - [Feature roadmap](docs/roadmap.md)
 - [Development conventions](AGENTS.md)
 

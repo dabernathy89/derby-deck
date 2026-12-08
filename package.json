@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "pnpm build && playwright test",
-    "test:release": "node tests/release/check.mjs"
+    "test:release": "node tests/release/check.mjs",
+    "test:upgrade": "node tests/release/upgrade.mjs"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
