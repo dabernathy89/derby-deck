@@ -5,11 +5,11 @@ onMounted(prepareShell)
 </script>
 
 <template>
-  <header class="appbar">
+  <header v-if="!$route.params.storeId" class="appbar">
     <div class="bar-inner">
       <RouterLink to="/" class="brand" aria-label="Derby Deck events"><span class="flag" aria-hidden="true"></span>Derby Deck</RouterLink>
       <RouterLink to="/" class="events-link">Events</RouterLink>
     </div>
   </header>
-  <main><RouterView :key="$route.path" /></main>
+  <main :class="{ 'event-main': $route.params.storeId }"><RouterView :key="String($route.params.storeId || $route.path)" /></main>
 </template>

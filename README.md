@@ -2,7 +2,7 @@
 
 Derby Deck is a local-first Pinewood Derby race manager. The rehearsal uses fictional racers, two races and a simulated timer. Each race has its own entries, result rules and active heat. A car keeps its number across the event.
 
-## Run the rehearsal
+## Run Derby Deck
 
 Use Node 24.11.1 or later in the Node 24 series and pnpm 10.34.9. Run these commands from the repository root.
 
@@ -13,7 +13,13 @@ pnpm dev
 
 Open [Derby Deck on this computer](http://127.0.0.1:4173). This command builds the installable app and starts the Cloudflare Worker and SQLite-backed Durable Objects in a loopback emulator. The emulator supplies a development identity. Its event history is under `.runtime/derby-deck`. Use the same URL and browser profile each time so the browser can find its local files. Once built, you can also start it with `node apps/worker/dev.mjs`.
 
-1. Open the app while the emulator is running. Wait for **Ready to race offline**.
+For a meet, choose **Pack** or **District** on the Events page. Create the event, then use **Setup** for races, tracks, packs and dens. Use **Roster** for registration and imports, **Check-in** for numbers, weight and photos, and **Entries** for each race’s field.
+
+Roster files can be CSV or JSON. Each row names a den, racer and car, plus a pack for a district meet. Use the same `racerKey` and `carKey` in revised files to match renamed records. Review the proposed changes before confirming the import.
+
+### Run the sample rehearsal
+
+1. Open the app while the emulator is running. Wait for **Ready to race offline**. Select **Rehearsal with sample cars** as the event type.
 2. Name and create an event. Main and Outlaw start with their own heat. Sam's car #12 appears in both races. Lee uses a different car in each.
 3. Copy the event URL and open it in a separate browser profile while connected. Both stations can see the same event.
 4. Stop the emulator or disconnect the operating device. Record Main's finish with the simulator. Switch to Outlaw and enter places manually. The second race can also be run by the second station.

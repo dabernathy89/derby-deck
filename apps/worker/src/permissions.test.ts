@@ -9,6 +9,10 @@ const created = { name: 'v1.EventCreated', args: { id: storeId, name: 'Rehearsal
 describe('Durable Object authorization hooks', () => {
   it('allows operators to submit valid events for their event', () => {
     expect(() => validatePush({ batch: [created] }, { storeId, headers: headers('operator') })).not.toThrow()
+    const district = { name: 'v2.EventCreated', args: { ...created.args, kind: 'district' } }
+    expect(() => validatePush({ batch: [district] }, { storeId, headers: headers('operator') })).not.toThrow()
+    expect(() => validatePush({ batch: [{ ...district, args: { ...district.args, id: 'another-event' } }] },
+      { storeId, headers: headers('operator') })).toThrow()
   })
   it('requires matching store, unexpired session and server-derived role', () => {
     expect(() => assertAccess({ storeId }, false)).toThrow()

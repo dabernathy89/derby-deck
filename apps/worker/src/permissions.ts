@@ -14,7 +14,8 @@ export function assertAccess(context: CallbackContext, write: boolean) {
 export function validatePush(request: { batch: readonly {name: string; args: unknown}[] }, context: CallbackContext) {
   assertAccess(context, true)
   for (const { name, args } of request.batch) {
-    if (!isDerbyEvent(name, args) || (name === 'v1.EventCreated' &&
+    const createsEvent = name === 'v1.EventCreated' || name === 'v2.EventCreated'
+    if (!isDerbyEvent(name, args) || (createsEvent &&
       (!args || typeof args !== 'object' || !('id' in args) || args.id !== context.storeId))) {
       throw new Error('Invalid race data.')
     }

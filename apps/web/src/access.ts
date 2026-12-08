@@ -69,4 +69,4 @@ export function useSession(id?: string) {
   return { grant: readonly(grant), state: readonly(state) }
 }
 
-export const newEvent = ref<{ id: string; name: string } | null>(null)
+export const newEvent = ref<{ id: string; name: string; kind: 'pack' | 'district' | 'rehearsal' } | null>(null)

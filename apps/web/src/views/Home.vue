@@ -11,6 +11,7 @@ import Readiness from '../Readiness.vue'
 const router = useRouter()
 const { grant, state } = useSession()
 const name = ref('')
+const kind = ref<'pack' | 'district' | 'rehearsal'>('pack')
 const known = ref<Bookmark[]>([])
 watch(grant, async (session, _, onCleanup) => {
   let current = true
@@ -23,7 +24,7 @@ watch(grant, async (session, _, onCleanup) => {
 function create() {
   if (grant.value?.role !== 'operator' || !name.value.trim() || storageAvailable.value !== true || state.value === 'storage-error') return
   const id = grant.value.namespace + '_' + crypto.randomUUID()
-  newEvent.value = { id, name: name.value.trim() }
+  newEvent.value = { id, name: name.value.trim(), kind: kind.value }
   void router.push('/events/' + id)
 }
 </script>
@@ -40,10 +41,11 @@ function create() {
     </section>
     <section class="card">
       <h2>Create event</h2>
-      <p class="muted">Includes Main and Outlaw races with sample cars and a simulated timer.</p>
       <form @submit.prevent="create">
         <label for="event-name">Event name</label>
         <InputText id="event-name" v-model="name" required maxlength="120" autocomplete="off" />
+        <label for="event-kind">Event type</label>
+        <select id="event-kind" v-model="kind"><option value="pack">Pack</option><option value="district">District</option><option value="rehearsal">Rehearsal with sample cars</option></select>
         <Button type="submit" class="primary" label="Create event" :disabled="grant?.role !== 'operator' || storageAvailable !== true || state === 'storage-error'" />
       </form>
       <p v-if="state === 'storage-error' || storageAvailable === false" role="alert" class="notice">This device can’t save race results. Use another device to run the race.</p>

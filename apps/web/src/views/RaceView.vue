@@ -11,6 +11,7 @@ import { useRaceStatus } from '../status'
 import Readiness from '../Readiness.vue'
 
 const props = defineProps<{
+  raceId?: string
   store: DerbyStore
   syncIssue: 'mismatch' | 'error' | ''
   expired: boolean
@@ -38,13 +39,13 @@ const cloudLabel = computed(() => {
 watch(event, async (current) => {
   if (current) await rememberName(store.storeId, current.name)
 }, { immediate: true })
-const selected = ref('')
+const selected = ref(props.raceId ?? '')
 const race = computed(() => races.value.find((item) => item.id === selected.value) ?? races.value[0])
 const raceEntries = computed(() => {
-  const ids = entries.value.filter((entry) => entry.raceId === race.value?.id).map((entry) => entry.carId)
-  return allCars.value.filter((car) => ids.includes(car.id)).sort((a, b) => a.number - b.number)
+  const ids = entries.value.filter((entry) => entry.raceId === race.value?.id && !entry.withdrawn).map((entry) => entry.carId)
+  return allCars.value.filter((car) => ids.includes(car.id)).sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
 })
-const availableCars = computed(() => allCars.value.filter((car) => !raceEntries.value.some((entry) => entry.id === car.id)))
+const availableCars = computed(() => allCars.value.filter((car) => car.number !== null && !raceEntries.value.some((entry) => entry.id === car.id)))
 const raceHeats = computed(() => heats.value.filter((item) => item.raceId === race.value?.id).sort((a, b) => b.number - a.number))
 const active = computed(() => raceHeats.value.find((item) => item.status === 'active'))
 const history = computed(() => raceHeats.value.filter((item) => item.status === 'finished'))

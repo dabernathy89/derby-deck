@@ -6,11 +6,8 @@ export { events, tables, schema, isDerbyEvent }
 export type { Finish, ResultMode }
 export type DerbyStore = Store<typeof schema>
 
-function trimName(value: string) {
-  const name = value.trim()
-  if (name.length === 0 || name.length > 120) throw new Error('Enter a name between 1 and 120 characters.')
-  return name
-}
+export * from './preparation'
+import { trimName } from './preparation'
 
 /** All identifiers belong to this event store. Stable sample IDs also make retries harmless. */
 export function initializeRehearsal(store: DerbyStore, name: string) {
@@ -48,19 +45,6 @@ export function addCar(store: DerbyStore, racerId: string, number: number, name:
   const id = crypto.randomUUID()
   store.commit(events.carAdded({ id, racerId, number, name: trimName(name) }))
   return id
-}
-
-export function createRace(store: DerbyStore, name: string, mode: ResultMode) {
-  const id = crypto.randomUUID()
-  store.commit(events.raceCreated({ id, name: trimName(name), mode }))
-  return id
-}
-
-export function enterCar(store: DerbyStore, raceId: string, carId: string) {
-  if (!store.query(tables.races.where({ id: raceId }).first())) throw new Error('Choose a race.')
-  if (!store.query(tables.cars.where({ id: carId }).first())) throw new Error('Choose a car.')
-  if (store.query(tables.entries.where({ raceId, carId }).first())) return
-  store.commit(events.carEntered({ raceId, carId }))
 }
 
 export function startHeat(store: DerbyStore, raceId: string, carIds: readonly string[]) {

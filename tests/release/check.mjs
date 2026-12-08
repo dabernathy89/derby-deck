@@ -104,6 +104,7 @@ async function checkWebsite({ clientDirectory, serverBundle, rootDir }) {
       const operator = await primary.newPage()
       const observer = await browser.newPage() // Independent context and local SQLite storage.
       await operator.goto(origin.href)
+      await operator.getByLabel('Event type', { exact: true }).selectOption('rehearsal')
       await operator.getByLabel('Event name').fill('Release rehearsal')
       await operator.getByRole('button', { name: 'Create event', exact: true }).click()
       await operator.getByTestId('event-title').waitFor()

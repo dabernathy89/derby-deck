@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { initializeRehearsal, type DerbyStore } from '@derby-deck/domain'
+import { initializeEvent, initializeRehearsal, type DerbyStore } from '@derby-deck/domain'
 import { newEvent, useSession } from '../access'
 import { rememberName, saveGrant, validId } from '../permissions'
 import { openStore, waitForLocalSave } from '../store'
-import RaceView from './RaceView.vue'
+import EventWorkspace from './EventWorkspace.vue'
 
 const props = defineProps<{ storeId: string }>()
 const { grant, state } = useSession(props.storeId)
@@ -36,7 +36,8 @@ watch(permitted, async (allowed, _, onCleanup) => {
     if (draft?.id === props.storeId && grant.value?.role === 'operator') {
       await saveGrant(grant.value, props.storeId)
       if (controller.signal.aborted) return
-      initializeRehearsal(opened, draft.name)
+      if (draft.kind === 'rehearsal') initializeRehearsal(opened, draft.name)
+      else initializeEvent(opened, draft.name, draft.kind)
       await waitForLocalSave(opened, controller.signal)
       await rememberName(props.storeId, draft.name)
       if (controller.signal.aborted) return
@@ -59,7 +60,7 @@ watch(permitted, async (allowed, _, onCleanup) => {
   <template v-else-if="permitted && store && grant">
     <p v-if="state === 'expired'" class="notice">Sign in to resume cloud sync. <a href="/api/reauthorize" target="_blank" rel="noopener">Sign in</a></p>
     <p v-if="syncIssue === 'mismatch'" role="status" class="notice">Cloud history changed. Local records are retained. Keep this device available for recovery.</p>
-    <RaceView :store="store" :grant="grant" :sync-issue="syncIssue" :expired="state === 'expired'" @confirmed="syncIssue === 'error' && (syncIssue = '')" />
+    <EventWorkspace :store="store" :grant="grant" :sync-issue="syncIssue" :expired="state === 'expired'" @confirmed="syncIssue === 'error' && (syncIssue = '')" />
   </template>
   <p v-else-if="state === 'denied'" class="notice">Your account does not have access to this event.</p>
   <p v-else-if="!permitted && state === 'expired'" class="notice"><a href="/api/reauthorize" target="_blank" rel="noopener">Sign in to open this event</a></p>

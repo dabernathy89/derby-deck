@@ -4,11 +4,10 @@ import {
 } from '@livestore/livestore'
 import type { LaneResult, ResultMode } from '@derby-deck/timing'
 
+import { identifier as id, displayName as name, positiveInt, resultMode as mode, prepEvents, prepTables, settingsProblem } from './preparation-schema'
+import { preparationMaterializers } from './roster'
+
 const sql = State.SQLite
-const id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))
-const name = Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(120))
-const positiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
-const mode = Schema.Literals(['time', 'place'])
 const source = Schema.Literals(['manual', 'timer'])
 const laneResult = Schema.Struct({
   lane: positiveInt, elapsedMs: Schema.NullOr(positiveInt), place: Schema.NullOr(positiveInt),
@@ -17,6 +16,7 @@ const results = Schema.Array(laneResult).check(Schema.isMinLength(1), Schema.isM
 const finishFields = { id, heatId: id, source, lanes: results }
 
 export const events = {
+  ...prepEvents,
   eventCreated: Events.synced({ name: 'v1.EventCreated', schema: Schema.Struct({ id, name }) }),
   racerAdded: Events.synced({ name: 'v1.RacerAdded', schema: Schema.Struct({ id, name }) }),
   carAdded: Events.synced({ name: 'v1.CarAdded', schema: Schema.Struct({ id, name, racerId: id, number: positiveInt }) }),
@@ -33,15 +33,7 @@ export const events = {
 
 const pk = () => sql.text({ primaryKey: true })
 export const tables = {
-  events: sql.table({ name: 'derby_events', columns: { id: pk(), name: sql.text() } }),
-  racers: sql.table({ name: 'racers', columns: { id: pk(), name: sql.text() } }),
-  cars: sql.table({ name: 'cars', columns: {
-    id: pk(), racerId: sql.text(), name: sql.text(), number: sql.integer(),
-  }, indexes: [{ name: 'car_number', columns: ['number'], isUnique: true }] }),
-  races: sql.table({ name: 'races', columns: { id: pk(), name: sql.text(), mode: sql.text({ schema: mode }) } }),
-  entries: sql.table({ name: 'entries', columns: {
-    raceId: sql.text({ primaryKey: true }), carId: sql.text({ primaryKey: true }),
-  } }),
+  ...prepTables,
   heats: sql.table({ name: 'heats', columns: {
     id: pk(), raceId: sql.text(), number: sql.integer(),
     status: sql.text({ schema: Schema.Literals(['active', 'finished']) }), resultId: sql.text({ nullable: true }),
@@ -65,7 +57,7 @@ export function heatProblem(query: MaterializerContextQuery, raceId: string, car
   if (!carIds.length || carIds.length > 64 || new Set(carIds).size !== carIds.length) {
     return 'Choose a different car for each occupied lane.'
   }
-  const entered = new Set(query(tables.entries.where({ raceId })).map(entry => entry.carId))
+  const entered = new Set(query(tables.entries.where({ raceId, withdrawn: false })).map(entry => entry.carId))
   if (carIds.some(carId => !entered.has(carId))) return 'Each car must be entered in this race.'
 }
 
@@ -109,7 +101,33 @@ function projectFinish(
   ]
 }
 
+export function trackEditProblem(query: MaterializerContextQuery, next: typeof prepEvents.trackConfigured.schema.Type) {
+  const track = query(tables.tracks.where({ id: next.id }).first())
+  if (!track || (track.laneCount === next.laneCount && track.activeLanes.join(',') === next.activeLanes.join(','))) return
+  const races = query(tables.races.where({ trackId: next.id }))
+  if (races.some(race => query(tables.heats.where({ raceId: race.id }).first()))) {
+    return 'This track has scheduled heats. Add a track for the new lane configuration.'
+  }
+}
+
+export function raceEditProblem(query: MaterializerContextQuery, next: typeof prepEvents.raceConfigured.schema.Type) {
+  const race = query(tables.races.where({ id: next.id }).first())
+  if (race && (race.trackId !== next.settings.trackId || (next.mode && next.mode !== race.mode)) &&
+      query(tables.heats.where({ raceId: next.id }).first())) {
+    return 'This race has scheduled heats. Keep its result format and track.'
+  }
+  return settingsProblem(query, next.settings)
+}
+
 const materializers = sql.materializers(events, {
+  ...preparationMaterializers,
+  'v1.TrackConfigured': (track, { query }) => query(tables.events.first()) && !trackEditProblem(query, track)
+    ? tables.tracks.insert(track).onConflict('id', 'update', track) : [],
+  'v1.RaceConfigured': (next, { query }) => {
+    if (raceEditProblem(query, next)) return []
+    const { id, settings, ...metadata } = next
+    return tables.races.update({ ...settings, ...metadata }).where({ id })
+  },
   'v1.EventCreated': (event, { query }) =>
     query(tables.events.first()) ? [] : tables.events.insert(event),
   'v1.RacerAdded': (racer, { query }) => query(tables.events.first())
@@ -123,7 +141,7 @@ const materializers = sql.materializers(events, {
   },
   'v1.CarEntered': (entry, { query }) => {
     if (!query(tables.races.where({ id: entry.raceId }).first()) ||
-        !query(tables.cars.where({ id: entry.carId }).first())) return []
+        !query(tables.cars.where({ id: entry.carId }).first())?.number) return []
     return tables.entries.insert(entry).onConflict(['raceId', 'carId'], 'ignore')
   },
   'v1.HeatStarted': ({ id, raceId, carIds }, { query }) => {

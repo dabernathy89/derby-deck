@@ -79,6 +79,7 @@ export async function openHome(page: Page, meet: LocalMeet) {
 }
 
 export async function createEvent(page: Page, name: string) {
+  await page.getByLabel('Event type', { exact: true }).selectOption('rehearsal')
   await page.getByLabel('Event name', { exact: true }).fill(name)
   await page.getByRole('button', { name: 'Create event', exact: true }).click()
   await expect(page.getByTestId('event-title')).toHaveText(name)

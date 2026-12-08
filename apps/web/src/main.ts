@@ -10,7 +10,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Home },
-    { path: '/events/:storeId', component: EventView, props: true },
+    { path: '/events/:storeId/:section?', component: EventView, props: route => ({ storeId: route.params.storeId }) },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

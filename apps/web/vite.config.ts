@@ -25,7 +25,7 @@ export default defineConfig(({ command }) => ({
         })),
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,wasm,png,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,wasm,png,webmanifest,woff2,ttf}'],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
