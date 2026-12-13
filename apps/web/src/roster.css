@@ -1,0 +1,51 @@
+.prep-workspace { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.prep-workspace .section-heading { flex-wrap: wrap; }
+.prep-workspace .section-heading .actions { margin: 0; }
+.prep-workspace .field { display: grid; gap: 4px; align-content: start; }
+.prep-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 14px; align-items: end; }
+.prep-workspace textarea { width: 100%; min-height: 74px; padding: 8px 10px; border: 1px solid #71878c; border-radius: 5px; font: inherit; color: inherit; resize: vertical; }
+.prep-workspace fieldset { min-width: 0; margin: 6px 0; padding: 0; border: 0; }
+.prep-workspace legend { padding: 0; font-weight: 600; }
+.photo-options, .car-identity, .row-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.photo-options { margin-top: 6px; }
+.file-action { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 5px; font-weight: 600; overflow: hidden; }
+.file-action:focus-within { outline: 3px solid #b86e00; outline-offset: 3px; }
+.file-select { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
+.prep-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.prep-list > li + li { border-top: 1px solid #d3ddde; }
+.prep-list .select-row { display: flex; gap: 12px; align-items: center; padding: 12px 8px; width: 100%; text-align: left; border-radius: 3px; }
+.prep-list .select-row[aria-pressed=true] { background: #e3edec; box-shadow: inset 3px 0 #16525c; }
+.prep-list .select-row:hover { background: #eff4f4; }
+.row-detail { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.prep-table-scroll { overflow-x: auto; }
+.prep-table-scroll:focus-visible { outline-offset: -3px; }
+.prep-workspace td, .prep-workspace th { vertical-align: middle; }
+.prep-workspace .empty-state { margin-block: 15px 4px; color: #4f6066; }
+.prep-workspace .separated { border-top: 1px solid #d3ddde; padding-top: 14px; margin-top: 16px; }
+.prep-workspace .inline-check { display: flex; align-items: center; gap: 8px; }
+.inline-check input { width: 18px; height: 18px; min-height: 0; }
+.unit-field { display: flex; align-items: center; gap: 8px; }
+.prep-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 8px; }
+.prep-tabs button { min-height: 44px; padding: 8px 12px; border-radius: 4px; }
+.prep-tabs [aria-pressed=true] { background: #e3edec; color: #16525c; font-weight: 700; }
+.prep-record { display: flex; gap: 12px; align-items: center; padding: 12px 0; }
+.prep-end { display: flex; align-items: center; margin-left: auto; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.state-chip { font-size: .875rem; font-weight: 600; background: #eef2f2; color: #4f6066; border-radius: 4px; padding: 3px 8px; }
+.state-chip.checked { background: #e3f2ea; color: #1d6b4e; }
+.conflict-message { border: 1px solid #a3261e; background: #fbe9e7; color: #771b16; padding: 12px; border-radius: 4px; }
+@media (max-width: 600px) {
+  .prep-record { display: grid; grid-template-columns: auto 1fr; align-items: center; }
+  .prep-record .prep-end { grid-column: 2; margin: 0; justify-content: flex-start; }
+  .prep-workspace button, .file-action, .prep-workspace input:not([type=checkbox]), .prep-workspace select { min-height: 48px; }
+}
+.prep-workspace .text-button { min-height: 44px; }
+@media (max-width: 1199px) {
+  .inspection-form { padding-bottom: 66px; }
+  .inspection-form .inspection-actions { position: fixed; z-index: 1; left: 0; right: 0; bottom: var(--phone-nav-height, 0px); background: white; border-top: 1px solid var(--color-border); padding: 8px 24px; justify-content: flex-end; }
+  .inspection-form .inspection-actions button { margin: 0; min-height: 48px; }
+}
+@media (max-width:1199px) {
+  .track-race:has(.race-primary) { padding-bottom:60px; }
+  .track-race .race-primary { position:fixed; bottom:var(--phone-nav-height,0px); left:0; right:0; z-index:1; justify-content:flex-end; padding:8px 16px; background:white; border-top:1px solid var(--color-border); }
+  .track-race .race-primary button { min-height:48px; }
+}

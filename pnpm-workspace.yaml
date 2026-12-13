@@ -1,0 +1,21 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp
+
+# Keep LiveStore, its shared worker, and Alchemy on compatible Effect and telemetry APIs.
+overrides:
+  effect: 4.1.7
+  '@effect/opentelemetry': 4.1.7
+  '@effect/platform-browser': 4.1.7
+  '@effect/platform-bun': 4.1.7
+  '@effect/platform-node': 4.1.7
+  '@effect/platform-node-shared': 4.1.7
+  '@effect/sql-d1': 4.1.7
+  '@effect/vitest': 4.1.7
+  '@opentelemetry/api': 1.9.0
+  '@alchemy.run/cloudflare-runtime>unenv': 2.0.0-rc.24

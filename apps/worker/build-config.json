@@ -1,0 +1,5 @@
+{
+  "rootDir": "apps/web",
+  "main": "../worker/src/index.ts",
+  "compatibility": { "date": "2026-12-06", "flags": ["nodejs_compat"] }
+}
