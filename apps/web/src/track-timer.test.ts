@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { createApp, effectScope } from 'vue'
 import { makeInMemoryAdapter } from '@livestore/adapter-web'
 import { createStorePromise } from '@livestore/livestore'
 import { initializeRehearsal, recordRun, schema, tables } from '@derby-deck/domain'
 import type { TrackCommand, TrackReceipt } from '@derby-deck/timing'
-import { useTrackTimer } from './track-timer'
+import { trackTimerKey, useEventTimer, useTrackTimer } from './track-timer'
 
 function serialPort() {
   let input!: ReadableStreamDefaultController<Uint8Array>
@@ -108,4 +108,42 @@ it('records one attempt per arm and keeps a rerun armed after an old receipt is 
     scope.stop()
     await store.shutdownPromise()
   }
+})
+
+it('starts with no timer chosen and records nothing until one is chosen', async () => {
+  const scope = effectScope()
+  const timer = scope.run(useTrackTimer)!
+  const finishes: TrackReceipt[] = []
+  try {
+    expect(timer.kind.value).toBe('none')
+    expect(timer.status.value).toBe('disconnected')
+    await timer.run('heat-1','time',[1,2], receipt => { finishes.push(receipt); return true })
+    expect(finishes).toHaveLength(0)
+    expect(timer.error.value).toBe('Connect the timer or enter results by hand.')
+    await timer.selectSimulator()
+    await timer.run('heat-1','time',[1,2], receipt => { finishes.push(receipt); return true })
+    expect(finishes[0]?.id).toMatch(/^sim:/)
+  } finally { scope.stop() }
+})
+
+it('keeps the event timer connected when a race page closes and another opens', async () => {
+  const port = serialPort()
+  vi.stubGlobal('navigator', { serial: { requestPort: async () => port } })
+  const event = effectScope()
+  const app = createApp({})
+  const timer = event.run(useTrackTimer)!
+  app.provide(trackTimerKey, timer)
+  const openPage = () => { const page = effectScope(); return { page, timer: page.run(() => app.runWithContext(useEventTimer))! } }
+  try {
+    const first = openPage()
+    expect(first.timer).toBe(timer)
+    await first.timer.connectSerial()
+    first.page.stop()
+    const second = openPage()
+    expect(second.timer.kind.value).toBe('serial')
+    expect(second.timer.status.value).toBe('connected')
+    expect(port.close).not.toHaveBeenCalled()
+    second.page.stop()
+  } finally { event.stop() }
+  await vi.waitFor(() => expect(port.close).toHaveBeenCalled())
 })

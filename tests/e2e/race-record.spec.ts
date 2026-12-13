@@ -1,5 +1,5 @@
 import { expect, test } from './fixture'
-import { button, field, openRace, prepareMeet, section } from './meet-workflow'
+import { button, chooseSimulator, field, openRace, prepareMeet, section } from './meet-workflow'
 
 test('a clerk reviews a late entry and an operator corrects a heat, reruns it and chooses its counted result', async ({page,meet}, info) => {
   await prepareMeet(page,meet)
@@ -33,6 +33,7 @@ test('a clerk reviews a late entry and an operator corrects a heat, reruns it an
   await button(page,'Apply entry and schedule changes').click()
   await expect(page.getByText('Red truck checked in as #3.')).toBeVisible()
   await openRace(page,'Main')
+  await chooseSimulator(page)
   await expect(page.getByTestId('current-heat')).toContainText('Heat 1')
   await button(page,'Enter results by hand').click()
   await field(page,'Lane 1 time (seconds)').fill('3.1111')

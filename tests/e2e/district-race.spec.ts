@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect, openHome, test } from './fixture'
-import { button, field, openRace, section } from './meet-workflow'
+import { button, chooseSimulator, field, openRace, section } from './meet-workflow'
 
 test('a district runs 96 cars across four lanes, confirms a den award group and exports one pack', async ({page,browser,meet}, info) => {
   test.setTimeout(240_000)
@@ -48,6 +48,7 @@ test('a district runs 96 cars across four lanes, confirms a den award group and 
   await expect(page.getByText('96 of 96 cars checked in')).toBeVisible()
   mark('checkInAndEnter')
   await openRace(page,'Main')
+  await chooseSimulator(page)
   await button(page,'Generate schedule').click()
   const rowsInSchedule=page.getByRole('region',{name:'Heat schedule'}).locator('tbody tr')
   await expect(rowsInSchedule).toHaveCount(96)

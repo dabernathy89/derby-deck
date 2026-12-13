@@ -15,6 +15,7 @@ import PublishView from './PublishView.vue'
 import StandingsView from './StandingsView.vue'
 import DisplayManager from './DisplayManager.vue'
 import { useDisplayPresenter } from '../displays'
+import { provideTrackTimer } from '../track-timer'
 import { makeDisplayFrame } from '../display-frame'
 import SetupView from './SetupView.vue'
 import RosterView from './RosterView.vue'
@@ -78,6 +79,9 @@ const publishedRevision = computed(()=>sharing.value==='Synced' ? confirmed.valu
 const {error:displayError} = useDisplayPresenter(props.store,writable,publishedRevision,assignment=>makeDisplayFrame(props.store,assignment))
 watch(() => route.fullPath, () => { menu.value = false; statusOpen.value = false; void focusPage() })
 watch(event, value => { if (value) void rememberName(props.store.storeId, value.name) }, { immediate:true })
+// One timer connection for the whole event; rehearsals start on the simulator, real events with no timer.
+const timer = provideTrackTimer()
+watch(() => event.value?.kind, kind => { if (kind === 'rehearsal' && timer.kind.value === 'none') void timer.selectSimulator() }, { immediate:true })
 function progress(id: string) {
   const list = heats.value.filter(h => h.raceId === id)
   return list.length ? list.filter(h => h.status === 'finished').length + ' of ' + list.length + ' heats' : 'No schedule'
@@ -129,7 +133,7 @@ async function copy() {
         <PublishView v-else-if="section==='publish'" :store="store" :writable="writable" :race-id="selectedRace?.id" />
         <StandingsView v-else-if="section==='standings'" :store="store" :race-id="selectedRace?.id" />
         <DisplayManager v-else-if="section==='displays'" :presenter-error="displayError" :store="store" :writable="writable" />
-        <TrackRaceView v-else-if="section==='race' && selectedRace" :key="selectedRace.id" :store="store" :race-id="selectedRace.id" :operator="grant.operator ?? grant.namespace" :sharing="sharing" :saved-locally="localStatus.startsWith('Saved')" :writable="writable" @changed="refreshLocal" />
+        <TrackRaceView v-else-if="section==='race' && selectedRace" :key="selectedRace.id" :store="store" :race-id="selectedRace.id" :operator="grant.operator ?? grant.namespace" :sharing="sharing" :saved-locally="localStatus.startsWith('Saved')" :writable="writable" :practice="event?.kind === 'rehearsal'" @changed="refreshLocal" />
         <p v-else>Page unavailable. <RouterLink :to="base+'/setup'">Open event setup</RouterLink></p>
       </section>
     </div>

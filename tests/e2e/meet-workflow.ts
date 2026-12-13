@@ -10,6 +10,14 @@ export async function openRace(page:Page, name:string) {
   await page.locator('#workspace-nav').getByRole('link',{name:new RegExp('^'+name+'(?: |$)')}).click()
 }
 
+/** Pack and district events start with no timer, so pick the simulator before racing. */
+export async function chooseSimulator(page:Page) {
+  await button(page,'Test timer').click()
+  await button(page,'Use simulator').click()
+  await expect(page.getByText(/· Simulator connected$/)).toBeVisible()
+  await button(page,'Done').click()
+}
+
 /** Set up a small race through the same entry points a pack volunteer uses. */
 export async function prepareMeet(page:Page,meet:LocalMeet,secondTrackName?:string) {
   await openHome(page,meet)
