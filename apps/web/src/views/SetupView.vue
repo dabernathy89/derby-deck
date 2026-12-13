@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { tables, addPack, addDen, addTrack, updateTrack, createRace, setRaceSettings, type DerbyStore, type RaceSettings, type ResultMode } from '@derby-deck/domain'
 import { scoringNames } from '../race-results'
 import { useRows } from '../store'
+import VolunteerAccess from '../components/VolunteerAccess.vue'
 
-const props = defineProps<{ store: DerbyStore; writable: boolean }>()
+const props = defineProps<{ store: DerbyStore; writable: boolean; owner?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const store = props.store
 const event = useRows(store, tables.events.first())
@@ -108,5 +109,6 @@ function denLabel(den: typeof dens.value[number]) {
     <section class="card groups-card"><div v-if="isDistrict" class="section-heading"><h2>Packs</h2><button v-if="writable" class="secondary" @click="start('pack')">Add pack</button></div><ul v-if="isDistrict && packs.length"><li v-for="p in packs" :key="p.id">{{ p.name }}</li></ul><p v-if="isDistrict && !packs.length" class="muted">Add a pack before adding its dens.</p>
       <div class="section-heading"><h2>Dens</h2><button v-if="writable" :disabled="isDistrict && !packs.length" class="secondary" @click="start('den')">Add den</button></div><p v-if="!dens.length" class="muted">No dens added.</p><div v-for="d in dens" :key="d.id" class="setup-row"><strong>{{ denLabel(d) }}</strong><span>{{ racers.filter(r=>r.denId===d.id).length }} racers</span></div>
     </section>
+    <VolunteerAccess v-if="owner" :store-id="store.storeId" />
   </div>
 </template>

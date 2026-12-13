@@ -1,6 +1,8 @@
 import { makeDurableObject, type DoState } from '@livestore/sync-cf/cf-worker'
 import { accessHeaders, assertAccess, validatePush } from './permissions'
 
+export const renewPath = '/internal/renew-connections'
+
 const Sync = makeDurableObject({
   enabledTransports: new Set(['ws']),
   storage: { _tag: 'do-sqlite' },
@@ -27,6 +29,12 @@ export class DerbySync extends Sync {
     }
     const accept = this.fetch!.bind(this)
     this.fetch = async request => {
+      // Only the Worker can reach this object. It closes every socket after an access change so each device
+      // reconnects through the Worker and is checked against the current access list.
+      if (new URL(request.url).pathname === renewPath) {
+        await this.alarm()
+        return new Response(null, { status: 204 }) as unknown as Awaited<ReturnType<typeof accept>>
+      }
       const expires = Number(request.headers.get(accessHeaders.expires)) * 1000
       if (!Number.isFinite(expires) || expires <= Date.now()) throw new Error('Session expired.')
       await state.storage.transaction(async tx => {

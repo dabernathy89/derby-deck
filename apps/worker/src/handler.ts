@@ -1,12 +1,15 @@
 import { CfDeclare, handleSyncRequest, matchSyncRequest, type CfTypes } from '@livestore/sync-cf/cf-worker'
-import { roleFor, storeIdPattern, type Identity, type PolicyBindings } from './auth'
+import { storeIdPattern, type Identity, type PolicyBindings } from './auth'
 import { accessHeaders } from './permissions'
 import { displayAdmin, familyApi, publicationAdmin, publicAsset, screenApi } from './output-routes'
 import type { EventOutputs } from './outputs'
+import { resolveRole, volunteerAdmin } from './volunteers'
 
 export interface Env extends PolicyBindings {
   EVENT_OUTPUTS: DurableObjectNamespace<EventOutputs>
   PUBLIC_HOSTNAME?: string
+  /** True when the Access policy lets any verified email reach the app, so volunteers added in the app can sign in. */
+  SIGN_IN_OPEN?: boolean
   SYNC_BACKEND: CfTypes.DurableObjectNamespace
   ASSETS: CfTypes.Fetcher
 }
@@ -39,9 +42,10 @@ export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false
       if (screenPath) return screenApi(request, env, url)
       if (familyPath) return familyApi(request,env,url)
       if (/^\/api\/events\/[^/]+\/publications\//.test(url.pathname)) return publicationAdmin(request,env,url,session)
+      if (/^\/api\/events\/[^/]+\/volunteers(?:\/|$)/.test(url.pathname)) return volunteerAdmin(request,env,url,session)
       if (url.pathname.startsWith('/api/events/')) return displayAdmin(request, env, url, session)
       if (url.pathname === '/api/session' && request.method === 'GET') {
-        const result = { operator: session.email, namespace: session.namespace, role: roleFor(session, url.searchParams.get('storeId'), env) }
+        const result = { operator: session.email, namespace: session.namespace, role: await resolveRole(session, url.searchParams.get('storeId'), env) }
         return new CfDeclare.Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
       }
       if (url.pathname === '/api/reauthorize' && request.method === 'GET') return plain('Signed in. Return to Derby Deck.', 200)
@@ -51,7 +55,7 @@ export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false
         if (origin && origin !== url.origin) return plain('Access denied.', 403)
         const params = matchSyncRequest(request)
         if (!params || params.transport !== 'ws' || !storeIdPattern.test(params.storeId)) return plain('Invalid event connection.', 400)
-        const role = roleFor(session, params.storeId, env)
+        const role = await resolveRole(session, params.storeId, env)
         if (!role) return plain('Access denied.', 403)
         // Only server-derived claims are forwarded. The DO never receives a browser identity assertion or cookie.
         const headers = new Headers(request.headers)
@@ -62,8 +66,8 @@ export function makeHandler(verifyIdentity: VerifyIdentity, localScreens = false
         headers.set(accessHeaders.expires, String(session.expires))
         return handleSyncRequest({
           request: new CfDeclare.Request(request, { headers }), env: { SYNC_BACKEND:env.SYNC_BACKEND }, ctx, searchParams: params, syncBackendBinding: 'SYNC_BACKEND',
-          validatePayload: (_payload, { storeId }) => {
-            if (storeId !== params.storeId || roleFor(session, storeId, env) !== role) throw new Error('Access denied.')
+          validatePayload: async (_payload, { storeId }) => {
+            if (storeId !== params.storeId || await resolveRole(session, storeId, env) !== role) throw new Error('Access denied.')
           },
         })
       }
