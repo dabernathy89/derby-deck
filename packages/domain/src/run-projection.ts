@@ -18,9 +18,10 @@ export function runLanesProblem(mode: ResultMode, occupied: readonly number[], l
     return
   }
   const finishers = lanes.filter(row => !row.dnf)
-  if (new Set(finishers.map(row => row.place)).size !== finishers.length ||
-      finishers.some(row => !Number.isInteger(row.place) || row.place! < 1 || row.place! > finishers.length)) {
-    return 'Enter a different finish place for each car that finished.'
+  // Cars in a dead heat share a place and the next car skips ahead, as in 1, 1, 3.
+  if (finishers.some(row => !Number.isInteger(row.place) ||
+      row.place !== 1 + finishers.filter(other => other.place! < row.place!).length)) {
+    return 'Enter a finish place for each car that finished. Cars that tie share a place, and the next car skips ahead, as in 1, 1, 3.'
   }
 }
 
