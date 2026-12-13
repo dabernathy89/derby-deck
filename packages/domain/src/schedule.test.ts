@@ -1,7 +1,7 @@
 import { createStorePromise } from '@livestore/livestore'
 import { makeInMemoryAdapter } from '@livestore/adapter-web'
 import { expect, it } from 'vitest'
-import { addDen, addTrack, applyEntryChange, checkInCar, createRace, enterCar, generateSchedule, initializeEvent,
+import { addDen, addTrack, applyEntryChange, checkInCar, createRace, enterCar, events, generateSchedule, initializeEvent,
   previewEntryChange, recordRun, registerCar, registerRacer, schema, startRace, tables } from './index'
 import { planRemaining, type ScheduleHeat } from './schedule-plan'
 
@@ -77,5 +77,56 @@ it('starts on operator action, advances each race independently, and requires a 
     expect(store.query(tables.lanes.where({ carId: late }))).toHaveLength(3)
     applyEntryChange(store, previewEntryChange(store, main, late, true))
     expect(store.query(tables.lanes.where({ carId: late }))).toHaveLength(0)
+  } finally { await store.shutdownPromise() }
+})
+
+it('keeps two late entries that sync after a heat finished on the track laptop', async () => {
+  const store = await createStorePromise({ storeId: crypto.randomUUID(), schema, adapter: makeInMemoryAdapter(), disableDevtools: true })
+  try {
+    initializeEvent(store, 'Pack meet')
+    const trackId = addTrack(store, 'Gym', 2, [1, 2])
+    const racer = registerRacer(store, 'Rae', addDen(store, 'Bears'))
+    const [a, b, late, later] = ['Coupe', 'Truck', 'Wedge', 'Rocket'].map(name => registerCar(store, racer, { name })) as [string, string, string, string]
+    const race = createRace(store, 'Main', 'time', { trackId })
+    for (const car of [a, b]) { checkInCar(store, car); enterCar(store, race, car) }
+    checkInCar(store, late); checkInCar(store, later)
+    generateSchedule(store, race)
+    const generated = store.query(tables.raceSchedules.where({ raceId: race }).first())!.revision
+
+    // The check-in table adds two cars against the generated schedule while the track laptop starts racing
+    // and finishes heat 1. Sync then delivers the track's events first.
+    store.commit(events.raceStarted({ raceId: race, revision: generated }))
+    const first = store.query(tables.heats.where({ raceId: race, status: 'active' }).first())!
+    const lanes = store.query(tables.lanes.where({ heatId: first.id })).map(({ lane }) => ({ lane, elapsedTicks: 30000 + lane, place: null }))
+    recordRun(store, { id: crypto.randomUUID(), heatId: first.id, actor: 'Judge', recordedAt: new Date().toISOString(), source: 'manual', kind: 'initial', previousId: null, lanes })
+    for (const carId of [late, later]) {
+      store.commit(events.scheduleEntryChanged({ raceId: race, carId, withdrawn: false, previousRevision: generated, revision: crypto.randomUUID(), frozenThrough: 0 }))
+    }
+    expect(store.query(tables.entries.where({ raceId: race, withdrawn: false })).map(row => row.carId).sort()).toEqual([a, b, late, later].sort())
+    expect(store.query(tables.heats.where({ id: first.id }).first())?.status).toBe('finished')
+    for (const carId of [late, later]) expect(store.query(tables.lanes.where({ carId }))).toHaveLength(2)
+    checkAssignments(
+      store.query(tables.heats.where({ raceId: race }).orderBy('number', 'asc')).map(heat => ({
+        number: heat.number, lanes: store.query(tables.lanes.where({ heatId: heat.id }).orderBy('lane', 'asc')).map(({ lane, carId }) => ({ lane, carId })),
+      })), [a, b, late, later], [1, 2])
+  } finally { await store.shutdownPromise() }
+})
+
+it('starts racing when the start request was made against an older schedule', async () => {
+  const store = await createStorePromise({ storeId: crypto.randomUUID(), schema, adapter: makeInMemoryAdapter(), disableDevtools: true })
+  try {
+    initializeEvent(store, 'Pack meet')
+    const trackId = addTrack(store, 'Gym', 2, [1, 2])
+    const racer = registerRacer(store, 'Rae', addDen(store, 'Bears'))
+    const [a, b, late] = ['Coupe', 'Truck', 'Wedge'].map(name => registerCar(store, racer, { name })) as [string, string, string]
+    const race = createRace(store, 'Main', 'time', { trackId })
+    for (const car of [a, b]) { checkInCar(store, car); enterCar(store, race, car) }
+    checkInCar(store, late)
+    generateSchedule(store, race)
+    const generated = store.query(tables.raceSchedules.where({ raceId: race }).first())!.revision
+    applyEntryChange(store, previewEntryChange(store, race, late, false))
+    store.commit(events.raceStarted({ raceId: race, revision: generated }))
+    expect(store.query(tables.raceSchedules.where({ raceId: race }).first())?.started).toBe(true)
+    expect(store.query(tables.heats.where({ raceId: race, status: 'active' }).first())?.number).toBe(1)
   } finally { await store.shutdownPromise() }
 })
