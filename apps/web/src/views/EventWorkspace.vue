@@ -32,8 +32,10 @@ const section = computed(() => String(route.params.section || 'setup'))
 const selectedRace = computed(() => races.value.find(r => r.id === route.query.race) ?? races.value[0])
 const rehearsal = computed(() => event.value?.kind === 'rehearsal' && !route.params.section)
 const writable = computed(() => props.grant.role === 'operator')
+const groups = ['Event', 'Races', 'Show', 'Results'] as const
+const availableGroups = computed(() => groups.filter(group => group !== 'Races' || races.value.length > 0))
 const menu = ref(false)
-const menuGroup = ref<'all'|'Event'|'Races'|'Show'|'Results'>('all')
+const menuGroup = ref<'all' | typeof groups[number]>('all')
 const navigation = ref<HTMLElement>()
 const workspace = ref<HTMLElement>()
 let menuTrigger: HTMLElement | null = null
@@ -110,9 +112,10 @@ async function copy() {
       <nav id="workspace-nav" ref="navigation" class="workspace-nav" @keydown.esc.prevent="dismissMenu" @click="samePage" :class="{ open: menu }" aria-label="Event navigation">
         <div v-show="!menu || menuGroup==='all' || menuGroup==='Event'"><h2>Event</h2>
         <RouterLink v-for="[key,label] in eventLinks" :key="key" :to="base+'/'+key" :aria-current="key === section ? 'page' : undefined">{{ label }}</RouterLink>
-        </div><div v-show="!menu || menuGroup==='all' || menuGroup==='Races'"><h2>Races</h2>
+        </div>
+        <div v-if="races.length" v-show="!menu || menuGroup==='all' || menuGroup==='Races'"><h2>Races</h2>
         <RouterLink v-for="r in races" :key="r.id" :to="{path:base+'/race',query:{race:r.id}}" :aria-current="section==='race' && r.id===selectedRace?.id ? 'page' : undefined">{{ r.name }}<small>{{ progress(r.id) }}</small></RouterLink>
-        <p v-if="!races.length" class="nav-hint">No races added. <RouterLink :to="base+'/setup'">Open setup</RouterLink></p></div>
+        </div>
         <div v-show="!menu || menuGroup==='all' || menuGroup==='Show'"><h2>Show</h2><RouterLink :to="base+'/displays'" :aria-current="section==='displays'?'page':undefined">Displays</RouterLink></div>
         <div v-show="!menu || menuGroup==='all' || menuGroup==='Results'"><h2>Results</h2><RouterLink v-for="[key,label] in resultLinks" :key="key" :to="base+'/'+key" :aria-current="section===key?'page':undefined">{{ label }}</RouterLink></div>
       </nav>
@@ -131,7 +134,7 @@ async function copy() {
       </section>
     </div>
     <nav class="phone-sections" aria-label="Sections">
-      <button v-for="group in (['Event','Races','Show','Results'] as const)" :key="group" aria-controls="workspace-nav" :aria-expanded="menu && menuGroup===group" @click="openMenu(group,$event)">{{ group }}</button>
+      <button v-for="group in availableGroups" :key="group" aria-controls="workspace-nav" :aria-expanded="menu && menuGroup===group" @click="openMenu(group,$event)">{{ group }}</button>
     </nav>
   </template>
 </template>

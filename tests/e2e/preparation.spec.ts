@@ -17,6 +17,34 @@ async function importRoster(page: Page, content: string) {
   await button(page, 'Review import').click()
 }
 
+test('race navigation appears when the first race is added', async ({ page, meet }) => {
+  await openHome(page, meet)
+  await field(page, 'Event name').fill('Pack 101 Derby')
+  await button(page, 'Create event').click()
+
+  const navigation = page.getByRole('navigation', { name: 'Event navigation' })
+  await navigation.getByRole('link', { name: 'Setup', exact: true }).click()
+  await expect(navigation.locator('[aria-current="page"]')).toHaveText(['Setup'])
+  await expect(navigation.getByRole('heading', { name: 'Races' })).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const sections = page.getByRole('navigation', { name: 'Sections' })
+  await expect(sections).toBeVisible()
+  const racesButton = sections.getByRole('button', { name: 'Races' })
+  await expect(racesButton).toHaveCount(0)
+  await button(page, 'Add race').click()
+  await field(page, 'Race name').fill('Pack finals')
+  await button(page, 'Save race').click()
+  await racesButton.click()
+  const race = navigation.getByRole('link', { name: /^Pack finals/ })
+  await race.click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pack finals')
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(race).toBeVisible()
+  await expect(race).toHaveAttribute('aria-current', 'page')
+})
+
 test('a district clerk imports two packs, checks in two cars for one racer and reconciles race entries on a spare laptop',
   async ({ page, browser, meet }) => {
     page.setDefaultTimeout(8_000)
