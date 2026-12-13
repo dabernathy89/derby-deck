@@ -49,6 +49,7 @@ function save() {
           </tr></tbody>
         </table>
       </div>
+      <p v-if="!time" class="muted">Cars that tie share a place, and the next car skips ahead, as in 1, 1, 3.</p>
       <p v-if="Object.values(dnf).some(Boolean)" class="muted">{{ time ? 'Enter the timer’s did-not-finish time for each DNF lane.' : 'Cars that did not finish share the place after the finishers.' }}</p>
       <p v-if="error" role="alert" class="notice">{{ error }}</p>
       <div class="actions"><button type="submit" class="primary">{{ stale ? 'Save my correction' : kind === 'correction' ? 'Save correction' : 'Save heat ' + heatNumber }}</button><button type="button" class="secondary" @click="emit('cancel')">{{ stale ? 'Keep the current result' : 'Cancel' }}</button></div>

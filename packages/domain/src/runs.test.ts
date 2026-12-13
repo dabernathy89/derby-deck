@@ -4,6 +4,7 @@ import { createStorePromise } from '@livestore/livestore'
 import {
   chooseRun, events, initializeRehearsal, isDerbyEvent, recordRun, schema, tables, type DerbyStore, type Run,
 } from './index'
+import { runLanesProblem } from './run-projection'
 
 let store: DerbyStore
 const initial: Run = {
@@ -71,4 +72,16 @@ it('preserves the supplied did-not-finish time and migrates a historical millise
   recordRun(store,{...initial,id:'dnf',kind:'correction',source:'manual',previousId:'old',
     lanes:[{lane:1,elapsedTicks:99990,place:null,dnf:true},initial.lanes[1]!]})
   expect(store.query(tables.lanes.where({heatId:'main-1',lane:1}).first())).toMatchObject({elapsedTicks:99990,place:2,dnf:true})
+})
+
+it('accepts dead heats in place races, with the next car skipping ahead', () => {
+  const places = (...values: (number | 'dnf')[]) => values.map((value, index) =>
+    value === 'dnf' ? { lane: index + 1, elapsedTicks: null, place: null, dnf: true } : { lane: index + 1, elapsedTicks: null, place: value })
+  const lanes = [1, 2, 3, 4]
+  for (const ok of [places(1, 2, 3, 4), places(1, 1, 3, 4), places(2, 1, 2, 4), places(1, 1, 1, 1), places(1, 1, 'dnf', 'dnf')]) {
+    expect(runLanesProblem('place', lanes, ok)).toBeUndefined()
+  }
+  for (const bad of [places(1, 1, 2, 3), places(2, 2, 3, 4), places(1, 2, 3, 5), places(1, 2, 'dnf', 4), places(0, 1, 2, 3)]) {
+    expect(runLanesProblem('place', lanes, bad)).toContain('Cars that tie share a place')
+  }
 })
