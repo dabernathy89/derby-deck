@@ -1,6 +1,7 @@
 import { CfDeclare, type CfTypes } from '@livestore/sync-cf/cf-worker'
 import { decodeDisplayAssignment, decodeDisplayFrame, decodePublication, makeFamilyPage, outputByteLimit, displayTooLarge, publicationTooLarge } from '@derby-deck/domain'
-import { roleFor, storeIdPattern, type Identity } from './auth'
+import { storeIdPattern, type Identity } from './auth'
+import { resolveRole } from './volunteers'
 import type { Env } from './handler'
 
 function json(value: unknown, status = 200) {
@@ -82,7 +83,7 @@ export async function publicationAdmin(request:CfTypes.Request, env:Env, url:URL
   const [, , , storeId, , segment, extra] = url.pathname.split('/')
   const raceId = raceIdFromPath(segment)
   if (!raceId || !storeIdPattern.test(storeId ?? '') || extra !== undefined) return failure('Unknown race publication.',404)
-  const role = roleFor(session,storeId!,env)
+  const role = await resolveRole(session,storeId!,env)
   if (!role || (request.method !== 'GET' && role !== 'operator')) return failure('Operator access is required to publish results.',403)
   const origin = request.headers.get('Origin')
   if (origin && origin !== url.origin) return failure('Access denied.',403)
@@ -114,7 +115,7 @@ export async function publicationAdmin(request:CfTypes.Request, env:Env, url:URL
 export async function displayAdmin(request: CfTypes.Request, env: Env, url: URL, session: Identity) {
   const [, , , storeId, kind, id, action, extra] = url.pathname.split('/')
   if (kind !== 'displays' || extra !== undefined || !storeIdPattern.test(storeId ?? '')) return failure('Unknown event request.',404)
-  const role = roleFor(session,storeId!,env)
+  const role = await resolveRole(session,storeId!,env)
   if (!role || (request.method !== 'GET' && role !== 'operator')) return failure('Operator access is required to change displays.',403)
   const origin = request.headers.get('Origin')
   if (origin && origin !== url.origin) return failure('Access denied.',403)

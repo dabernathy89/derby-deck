@@ -87,5 +87,6 @@ export function correctFinish(store: DerbyStore, finish: Finish) {
 }
 export * from './display'
 export * from './family'
+export * from './access'
 
 export type { ExportGroup, ExportFormat } from './export-schema'

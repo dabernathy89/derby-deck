@@ -17,6 +17,7 @@ import DisplayManager from './DisplayManager.vue'
 import { useDisplayPresenter } from '../displays'
 import { makeDisplayFrame } from '../display-frame'
 import SetupView from './SetupView.vue'
+import { ownsEvent } from '../volunteers'
 import RosterView from './RosterView.vue'
 import CheckInView from './CheckInView.vue'
 import EntriesView from './EntriesView.vue'
@@ -120,7 +121,7 @@ async function copy() {
         <div v-show="!menu || menuGroup==='all' || menuGroup==='Results'"><h2>Results</h2><RouterLink v-for="[key,label] in resultLinks" :key="key" :to="base+'/'+key" :aria-current="section===key?'page':undefined">{{ label }}</RouterLink></div>
       </nav>
       <section class="workspace-content" ref="workspace">
-        <SetupView v-if="section==='setup'" :store="store" :writable="writable" @changed="refreshLocal" />
+        <SetupView v-if="section==='setup'" :store="store" :writable="writable" :owner="ownsEvent(store.storeId, grant)" @changed="refreshLocal" />
         <RosterView v-else-if="section==='roster'" :store="store" :writable="writable" @changed="refreshLocal" />
         <CheckInView v-else-if="section==='check-in'" :store="store" :writable="writable" @changed="refreshLocal" />
         <EntriesView v-else-if="section==='entries'" :store="store" :writable="writable" :race-id="selectedRace?.id" @changed="refreshLocal" />

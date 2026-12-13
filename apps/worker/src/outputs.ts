@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import type { DisplayAssignment, DisplayFrame, DisplayInfo, ScreenState, FamilyPage, FamilyRow, PublicationInfo } from '@derby-deck/domain'
+import { volunteerLimit, type AccessRole, type DisplayAssignment, type DisplayFrame, type DisplayInfo, type ScreenState, type FamilyPage, type FamilyRow, type PublicationInfo, type VolunteerGrant } from '@derby-deck/domain'
 
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 const pairingLifetime = 15 * 60_000
@@ -46,7 +46,35 @@ export class EventOutputs extends DurableObject<unknown> {
       CREATE TABLE IF NOT EXISTS family_rows (
         raceId TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(raceId,position)
       );
+      CREATE TABLE IF NOT EXISTS volunteers (
+        email TEXT PRIMARY KEY, role TEXT NOT NULL, addedBy TEXT NOT NULL, addedAt INTEGER NOT NULL
+      );
     `)
+  }
+  /** Emails are normalized by the caller. The Worker checks that only the event's creator changes this list. */
+  listVolunteers() {
+    return success(this.ctx.storage.sql.exec<VolunteerGrant & Record<string,string|number>>(
+      'SELECT email,role,addedBy,addedAt FROM volunteers ORDER BY email').toArray().map(row => ({...row})))
+  }
+  volunteerRole(email: string) {
+    const row = this.ctx.storage.sql.exec<{role:string}>('SELECT role FROM volunteers WHERE email = ?', email).toArray()[0]
+    return success(row?.role === 'operator' || row?.role === 'viewer' ? row.role as AccessRole : null)
+  }
+  saveVolunteer(email: string, role: AccessRole, addedBy: string) {
+    const sql = this.ctx.storage.sql
+    return this.ctx.storage.transactionSync(() => {
+      const existing = sql.exec('SELECT email FROM volunteers WHERE email = ?', email).toArray().length
+      if (!existing && sql.exec<{count:number}>('SELECT COUNT(*) AS count FROM volunteers').one().count >= volunteerLimit) {
+        return fail(409, `An event can have up to ${volunteerLimit} volunteers. Remove someone before adding another.`)
+      }
+      sql.exec(`INSERT INTO volunteers(email,role,addedBy,addedAt) VALUES (?,?,?,?)
+        ON CONFLICT(email) DO UPDATE SET role=excluded.role`, email, role, addedBy, Date.now())
+      return this.listVolunteers()
+    })
+  }
+  removeVolunteer(email: string) {
+    this.ctx.storage.sql.exec('DELETE FROM volunteers WHERE email = ?', email)
+    return this.listVolunteers()
   }
   publicationStatus(raceId: string) {
     const row = this.ctx.storage.sql.exec<PublicationRecord>('SELECT * FROM publications WHERE raceId = ?',raceId).toArray()[0]

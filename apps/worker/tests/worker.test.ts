@@ -9,6 +9,7 @@ const issuer = 'https://derby-test.cloudflareaccess.com'
 const audience = 'derby-deck-rehearsal'
 const operator = 'operator@derby.test'
 const viewer = 'viewer@derby.test'
+const volunteer = 'volunteer@derby.test'
 let privateKey: CryptoKey
 let publicKey: JWK
 let app: Miniflare
@@ -125,6 +126,49 @@ describe('Cloudflare Access and the synchronization Worker', () => {
     expect((await publish({...draft,version:2})).status).toBe(409)
     expect((await app.dispatchFetch(control.replace('private.derby.test','screens.derby.test'),{headers:auth})).status).toBe(404)
   })
+  it('lets the event creator add, change and remove volunteers without a deploy', async () => {
+    const list = 'https://private.derby.test/api/events/' + storeId + '/volunteers'
+    const jwt = await assertion(operator)
+    const send = (method:string, data?:unknown, token = jwt, suffix = '') => app.dispatchFetch(list + suffix, {
+      method, headers:{'Content-Type':'application/json','Cf-Access-Jwt-Assertion':token}, body:data === undefined ? undefined : JSON.stringify(data),
+    })
+    const role = async (email:string) => (await (await app.dispatchFetch(`http://localhost/api/session?storeId=${storeId}`, {
+      headers:{'Cf-Access-Jwt-Assertion':await assertion(email)},
+    })).json() as {role:string|null}).role
+    expect(await role(volunteer)).toBeNull()
+    expect((await connect(storeId, await assertion(volunteer))).status).toBe(403)
+    // Configured viewers and other people cannot see or change the list.
+    expect((await send('GET', undefined, await assertion(viewer))).status).toBe(403)
+    expect((await send('PUT', {email:volunteer,role:'operator'}, await assertion(volunteer))).status).toBe(403)
+    expect((await send('PUT', {email:'not an email',role:'operator'})).status).toBe(400)
+    expect((await send('PUT', {email:volunteer,role:'owner'})).status).toBe(400)
+    expect((await send('PUT', {email:operator,role:'viewer'})).status).toBe(400)
+    const added = await send('PUT', {email:' Volunteer@Derby.Test ',role:'operator'})
+    expect(added.status).toBe(200)
+    expect(await added.json()).toMatchObject({signInOpen:false,volunteers:[{email:volunteer,role:'operator',addedBy:operator}]})
+    expect(await role(volunteer)).toBe('operator')
+    const display = await app.dispatchFetch('https://private.derby.test/api/events/' + storeId + '/displays', {
+      headers:{'Cf-Access-Jwt-Assertion':await assertion(volunteer)},
+    })
+    expect(display.status).toBe(200)
+    // An operator added in the app keeps a configured viewer's grant from lowering them, and stronger roles win.
+    expect((await send('PUT', {email:viewer,role:'operator'})).status).toBe(200)
+    expect(await role(viewer)).toBe('operator')
+    await app.unsafeEvictDurableObject('derby-deck-local','EventOutputs',{name:storeId})
+    expect(await role(volunteer)).toBe('operator')
+    const socket = await connect(storeId, await assertion(volunteer))
+    expect(socket.status).toBe(101)
+    const ws = socket.webSocket!
+    const closed = new Promise<number>(resolve => ws.addEventListener('close', event => resolve(event.code), { once: true }))
+    ws.accept()
+    expect((await send('DELETE', undefined, jwt, '?email=' + encodeURIComponent(volunteer))).status).toBe(200)
+    expect(await closed).toBe(1008)
+    expect(await role(volunteer)).toBeNull()
+    expect((await connect(storeId, await assertion(volunteer))).status).toBe(403)
+    const remaining = await (await send('DELETE', undefined, jwt, '?email=' + encodeURIComponent(viewer))).json()
+    expect(remaining).toMatchObject({volunteers:[]})
+    expect(await role(viewer)).toBe('viewer')
+  }, 45_000)
   it('enforces event membership when upgrading a WebSocket', async () => {
     const otherStore = storeId.slice(0, 33) + crypto.randomUUID()
     expect((await connect(otherStore, await assertion(viewer))).status).toBe(403)

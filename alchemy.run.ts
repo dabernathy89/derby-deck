@@ -24,9 +24,12 @@ export default Alchemy.Stack('derby-deck', {
   const creators = setting('DERBY_CREATORS').split(',').map(email => email.trim().toLowerCase()).filter(Boolean)
   const grants: Record<string, Record<string, 'operator' | 'viewer'>> = JSON.parse(process.env.DERBY_EVENT_GRANTS ?? '{}')
   const allowed = [...new Set([...creators, ...Object.values(grants).flatMap(Object.keys)])]
+  // With open sign-in, anyone whose email Access verifies reaches the app shell. Each event's data still needs
+  // its creator, a configured grant, or a volunteer added in the app, which is what makes in-app sharing work.
+  const openSignIn = process.env.DERBY_OPEN_SIGN_IN?.trim().toLowerCase() === 'true'
   const access = yield* Cloudflare.Access.Application('RaceAccess', {
     type: 'self_hosted', domain: hostname, sessionDuration: '168h',
-    policies: [{ name: 'Race personnel', decision: 'allow', include: allowed.map(email => ({ email })) }],
+    policies: [{ name: 'Race personnel', decision: 'allow', include: openSignIn ? ['everyone'] : allowed.map(email => ({ email })) }],
   }).pipe(retain)
   yield* Cloudflare.Website.Vite('RaceApp', {
     ...build,
@@ -38,7 +41,7 @@ export default Alchemy.Stack('derby-deck', {
       ...(publicHostname && { PUBLIC_HOSTNAME: publicHostname }),
       EVENT_OUTPUTS: Cloudflare.DurableObject('EventOutputs', { storage: 'sqlite' }),
       SYNC_BACKEND: Cloudflare.DurableObject('DerbySync', { storage: 'sqlite' }),
-      ACCESS_AUD: access.aud, ACCESS_ISSUER: issuer, CREATORS: creators, EVENT_GRANTS: grants,
+      ACCESS_AUD: access.aud, ACCESS_ISSUER: issuer, CREATORS: creators, EVENT_GRANTS: grants, SIGN_IN_OPEN: openSignIn,
     },
   }).pipe(retain)
   return { app: `https://${hostname}` }
