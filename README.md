@@ -4,7 +4,7 @@ Derby Deck is a local-first Pinewood Derby race manager for pack and district me
 
 ## Run Derby Deck
 
-Use Node 24.11.1 or later in the Node 24 series and pnpm 10.34.9. Run these commands from the repository root.
+Use Node 22.22.3 or later in the Node 22 series, or Node 24.11.1 or later, with pnpm 10.34.9. These match `engines` in `package.json`. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
