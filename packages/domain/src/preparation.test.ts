@@ -94,3 +94,18 @@ it('rejects invalid payloads and leaves a competing check-in expected on rebase'
   expect(isDerbyEvent('v1.TrackConfigured', { id: 't', name: 'Track', laneCount: 3, activeLanes: [1, 4] })).toBe(false)
   expect(isDerbyEvent('v1.CarCheckedIn', { id: second, number: 1, photo: 'https://unrelated.example/test.png' })).toBe(false)
 })
+
+it('merges a pack and den two laptops added under the same names and keeps both racers', () => {
+  // Each laptop added "Pack 20" and "Wolves" offline; the sync service then delivers both sets of events.
+  store.commit(
+    events.packAdded({ id: 'pack-a', name: 'Pack 20' }), events.denAdded({ id: 'den-a', name: 'Wolves', packId: 'pack-a' }),
+    events.racerRegistered({ id: 'racer-a', name: 'River', denId: 'den-a' }),
+    events.packAdded({ id: 'pack-b', name: 'pack 20 ' }), events.denAdded({ id: 'den-b', name: 'wolves', packId: 'pack-b' }),
+    events.racerRegistered({ id: 'racer-b', name: 'Sky', denId: 'den-b' }),
+  )
+  expect(store.query(tables.packs).map(row => row.id)).toEqual(['pack-a'])
+  expect(store.query(tables.dens).map(row => row.id)).toEqual(['den-a'])
+  expect(store.query(tables.racers).map(row => [row.name, row.denId])).toEqual([['River', 'den-a'], ['Sky', 'den-a']])
+  const red = registerCar(store, 'racer-b', { name: 'Red' })
+  expect(store.query(tables.cars.where({ id: red }).first())?.racerId).toBe('racer-b')
+})

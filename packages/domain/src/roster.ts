@@ -1,6 +1,6 @@
 import { Schema, State, type MaterializerContextQuery } from '@livestore/livestore'
 import { raceSchedules } from './schedule-schema'
-import { prepTables as t, nameKey, prepEvents, rosterRow, retainPendingEntry, validDenParent, type RosterRow } from './preparation-schema'
+import { prepTables as t, mergedGroup, nameKey, prepEvents, rosterRow, retainPendingEntry, validDenParent, type RosterRow } from './preparation-schema'
 
 type Pack = typeof t.packs.Type
 type Den = typeof t.dens.Type
@@ -115,12 +115,23 @@ function projectImport(query: MaterializerContextQuery, imported: Imported) {
 const { trackConfigured, raceConfigured, ...rosterEvents } = prepEvents
 export const preparationMaterializers = State.SQLite.materializers(rosterEvents, {
   'v2.EventCreated': (event, { query }) => query(t.events.first()) ? [] : t.events.insert(event),
-  'v1.PackAdded': (pack, { query }) => query(t.events.first()) && !query(t.packs).some(p => nameKey(p.name) === nameKey(pack.name))
-    ? t.packs.insert(pack).onConflict('id', 'ignore') : [],
-  'v1.DenAdded': (den, { query }) => validDenParent(query, den.packId) && !query(t.dens).some(d => d.packId === den.packId && nameKey(d.name) === nameKey(den.name))
-    ? t.dens.insert(den).onConflict('id', 'ignore') : [],
-  'v1.RacerRegistered': (racer, { query }) => query(t.dens.where({ id: racer.denId }).first())
-    ? t.racers.insert(racer).onConflict('id', 'ignore') : [],
+  'v1.PackAdded': (pack, { query }) => {
+    if (!query(t.events.first())) return []
+    // Two laptops can add the same pack offline. Keep the first and point the other's id at it.
+    const same = query(t.packs).find(p => p.id !== pack.id && nameKey(p.name) === nameKey(pack.name))
+    return same ? t.mergedGroups.insert({ id: pack.id, into: same.id }).onConflict('id', 'ignore') : t.packs.insert(pack).onConflict('id', 'ignore')
+  },
+  'v1.DenAdded': (added, { query }) => {
+    const den = { ...added, packId: added.packId && mergedGroup(query, added.packId) }
+    if (!validDenParent(query, den.packId)) return []
+    // Same as packs: racers registered under the second den join the first instead of disappearing.
+    const same = query(t.dens).find(d => d.id !== den.id && d.packId === den.packId && nameKey(d.name) === nameKey(den.name))
+    return same ? t.mergedGroups.insert({ id: den.id, into: same.id }).onConflict('id', 'ignore') : t.dens.insert(den).onConflict('id', 'ignore')
+  },
+  'v1.RacerRegistered': (registered, { query }) => {
+    const racer = { ...registered, denId: mergedGroup(query, registered.denId) }
+    return query(t.dens.where({ id: racer.denId }).first()) ? t.racers.insert(racer).onConflict('id', 'ignore') : []
+  },
   'v1.CarRegistered': (car, { query }) => query(t.racers.where({ id: car.racerId }).first())
     ? t.cars.insert(car).onConflict('id', 'ignore') : [],
   'v1.CarUpdated': ({ id, ...details }) => t.cars.update(details).where({ id }),

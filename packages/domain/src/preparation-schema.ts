@@ -74,6 +74,12 @@ export const prepTables = {
   entries: sql.table({ name: 'entries', columns: {
     raceId: sql.text({ primaryKey: true }), carId: sql.text({ primaryKey: true }), withdrawn: sql.boolean({ default: false }),
   } }),
+  /** A pack or den added on another laptop under a name already in use, and the record it was merged into. */
+  mergedGroups: sql.table({ name: 'merged_groups', columns: { id: pk(), into: sql.text() } }),
+}
+/** The pack or den an id stands for now, following a merge of two same-name groups added on different laptops. */
+export function mergedGroup(query: MaterializerContextQuery, id: string) {
+  return query(prepTables.mergedGroups.where({ id }).first())?.into ?? id
 }
 export function nameKey(value: string) { return value.trim().normalize('NFC').toLowerCase() }
 export function validDenParent(query: MaterializerContextQuery, packId: string | null) {
