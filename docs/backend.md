@@ -20,7 +20,7 @@ Use Alchemy v2 from the workspace lockfile. Configure a Cloudflare profile with 
 | `DERBY_CREATORS` | Comma-separated emails allowed to create events |
 | `DERBY_EVENT_GRANTS` | Optional JSON object of event-specific email roles |
 
-For example, an event’s entry in `DERBY_EVENT_GRANTS` may look like this. Use the full event ID from its URL and lowercase email addresses.
+For example, an event’s entry in `DERBY_EVENT_GRANTS` may look like this. Use the full event ID from its URL. Email capitalization does not matter.
 
 ```json
 {

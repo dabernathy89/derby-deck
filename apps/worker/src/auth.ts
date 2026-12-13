@@ -41,10 +41,15 @@ export async function authenticate(request: Request, env: PolicyBindings) {
 
 export function roleFor(identity: Identity, storeId: string | null, env: PolicyBindings): Role | null {
   if (identity.expires <= Date.now() / 1000) return null
-  const creator = env.CREATORS.includes(identity.email)
+  const creator = env.CREATORS.some(email => sameEmail(email, identity.email))
   if (storeId === null) return creator ? 'operator' : 'viewer'
   if (!storeIdPattern.test(storeId)) return null
   if (creator && storeId.startsWith(`${identity.namespace}_`)) return 'operator'
-  const role = env.EVENT_GRANTS[storeId]?.[identity.email]
-  return role === 'operator' || role === 'viewer' ? role : null
+  // Grants are typed by hand into the deploy settings, so match emails however they were capitalized.
+  const grants = Object.entries(env.EVENT_GRANTS[storeId] ?? {}).filter(([email]) => sameEmail(email, identity.email)).map(([, role]) => role)
+  return grants.includes('operator') ? 'operator' : grants.includes('viewer') ? 'viewer' : null
+}
+
+function sameEmail(listed: string, signedIn: string) {
+  return listed.trim().toLowerCase() === signedIn
 }
