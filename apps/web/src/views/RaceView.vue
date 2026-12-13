@@ -13,7 +13,7 @@ import Readiness from '../Readiness.vue'
 const props = defineProps<{
   raceId?: string
   store: DerbyStore
-  syncIssue: 'mismatch' | 'error' | ''
+  syncIssue: 'mismatch' | 'error' | 'newer-app' | ''
   expired: boolean
   grant: { namespace: string; role: 'operator' | 'viewer' | null }
 }>()
@@ -30,6 +30,7 @@ const finishes = useRows(store, tables.finishes)
 const emit = defineEmits<{ confirmed: [] }>()
 const { localStatus, cloudStatus, refreshLocal } = useRaceStatus(store, () => emit('confirmed'))
 const cloudLabel = computed(() => {
+  if (props.syncIssue === 'newer-app') return 'Update Derby Deck on this laptop'
   if (props.syncIssue === 'mismatch') return 'Cloud sync paused'
   if (props.expired) return 'Sign-in required for sync'
   if (props.syncIssue === 'error') return 'Sync needs attention'

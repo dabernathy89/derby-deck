@@ -1,9 +1,19 @@
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { livestoreDevtoolsPlugin } from '@livestore/devtools-vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** Package version plus commit, so operators can compare laptops in Device status. */
+function appVersion() {
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+  try { return version + ' (' + execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() + ')' }
+  catch { return version }
+}
+
 export default defineConfig(({ command }) => ({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     vue(),
     ...(command === 'serve' ? [livestoreDevtoolsPlugin({ schemaPath: './src/schema.ts' })] : []),
