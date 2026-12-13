@@ -82,19 +82,23 @@ export const scheduleMaterializers = State.SQLite.materializers(scheduleEvents, 
     return [tables.raceSchedules.insert({ raceId, revision }).onConflict('raceId', 'update', { revision }),
       ...installUpcoming(query, raceId, revision, upcoming, false)]
   },
-  'v1.RaceStarted': ({ raceId, revision }, { query }) => {
+  // The operator asked to start racing. A late entry synced from another laptop may have changed the
+  // upcoming heats since; start the current schedule rather than silently ignoring the request.
+  'v1.RaceStarted': ({ raceId }, { query }) => {
     const schedule = query(tables.raceSchedules.where({ raceId }).first())
     const first = query(tables.heats.where({ raceId, status: 'scheduled' }).orderBy('number', 'asc').first())
-    if (!first || !schedule || schedule.started || schedule.revision !== revision) return []
+    if (!first || !schedule || schedule.started) return []
     return [tables.raceSchedules.update({ started: true }).where({ raceId }), tables.heats.update({ status: 'active' }).where({ id: first.id })]
   },
-  'v1.ScheduleEntryChanged': ({ raceId, carId, withdrawn, revision, previousRevision, frozenThrough }, { query }) => {
+  // A check-in table and the track can act at the same moment: a heat finishes, or another late entry
+  // lands, before this change syncs. Keep the entry change and replan the heats that are still to run,
+  // instead of dropping it because the schedule it was previewed against has moved on.
+  'v1.ScheduleEntryChanged': ({ raceId, carId, withdrawn, revision }, { query }) => {
     const car = query(tables.cars.where({ id: carId }).first())
     const schedule = query(tables.raceSchedules.where({ raceId }).first())
     if (!car?.number) return retainPendingEntry(query, carId, raceId, withdrawn)
-    if (!schedule || schedule.revision !== previousRevision) return []
+    if (!schedule) return []
     const plan = entryPreview(query, raceId, carId, withdrawn)
-    if (plan.frozenThrough !== frozenThrough) return []
     const entry = query(tables.entries.where({ raceId, carId }).first())
     if (withdrawn ? !entry || entry.withdrawn : entry && !entry.withdrawn) return []
     const needsActive = schedule.started && !query(tables.heats.where({ raceId, status: 'active' }).first())
