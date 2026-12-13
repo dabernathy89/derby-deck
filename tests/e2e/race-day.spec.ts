@@ -9,7 +9,9 @@ test('two operators race simultaneously, recover a missing finish on the spare, 
     await button(page,'Start racing').click()
   }
   await button(page,'Test timer').click()
-  await expect(page.getByText(/^Gym ·/)).toBeVisible()
+  await expect(page.getByText(/^Gym · No timer connected$/)).toBeVisible()
+  await expect(button(page,'Test lanes')).toBeDisabled()
+  await button(page,'Use simulator').click()
   await button(page,'Test lanes').click()
   await expect(page.getByText('Reporting',{exact:true}).first()).toBeVisible()
   await button(page,'Done').click()
@@ -20,6 +22,7 @@ test('two operators race simultaneously, recover a missing finish on the spare, 
     await openRace(other,'Outlaw')
     await button(other,'Test timer').click()
     await expect(other.getByText(/^Cafeteria ·/)).toBeVisible()
+    await button(other,'Use simulator').click()
     await button(other,'Done').click()
     await button(other,'Simulate finish').click()
     await openRace(other,'Main')

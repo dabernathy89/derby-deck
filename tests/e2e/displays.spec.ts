@@ -1,6 +1,6 @@
 import { chromium, type Page } from '@playwright/test'
 import { expect, test } from './fixture'
-import { button, field, openRace, prepareMeet, section } from './meet-workflow'
+import { button, chooseSimulator, field, openRace, prepareMeet, section } from './meet-workflow'
 
 async function pair(manager:Page, screen:Page, name:string) {
   const code=await screen.getByTestId('pair-code').innerText()
@@ -44,6 +44,7 @@ test('two paired displays update independently and retain their last frame when 
     await expect(scores.locator('body')).toContainText('Outlaw')
     await tv.screenshot({path:testInfo.outputPath('gym-projector.png')})
     await openRace(page,'Outlaw')
+    await chooseSimulator(page)
     await button(page,'Simulate finish').click()
     await expect(scores.locator('body')).toContainText('Jamie Fox')
     await expect(tv.locator('body')).toContainText('Heat 2')

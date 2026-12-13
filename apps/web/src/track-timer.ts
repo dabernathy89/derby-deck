@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { inject, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
 import { decodeTrackReceipt, simulateTrack, type ResultMode, type TrackCommand, type TrackLane, type TrackReceipt } from '@derby-deck/timing'
 
 interface SerialPort {
@@ -11,9 +11,13 @@ interface SerialPort {
 type AcceptReading = (receipt: TrackReceipt) => boolean
 interface Request { command: TrackCommand; accept?: AcceptReading }
 
+/**
+ * The track timer for one event. It starts with no timer chosen, so a real race never
+ * records simulated times unless an operator picks the simulator on purpose.
+ */
 export function useTrackTimer() {
-  const kind = ref<'simulator' | 'serial'>('simulator')
-  const status = ref<'connected' | 'disconnected'>('connected')
+  const kind = ref<'none' | 'simulator' | 'serial'>('none')
+  const status = ref<'connected' | 'disconnected'>('disconnected')
   const report = ref<TrackLane[]>([])
   const error = ref('')
   let port: SerialPort | undefined
@@ -129,6 +133,7 @@ export function useTrackTimer() {
   }
 
   async function send(next: TrackCommand, accept?: AcceptReading) {
+    if (kind.value === 'none') { error.value = 'Connect the timer or enter results by hand.'; return }
     if (status.value !== 'connected') { error.value = 'Reconnect the timer or enter results by hand.'; return }
     error.value = ''
     const request = { command:next, accept }
@@ -158,4 +163,18 @@ export function useTrackTimer() {
     test: (lanes: readonly number[]) => { report.value = []; return send({ action:'test', heatId:'test-' + crypto.randomUUID(), mode:'time', lanes }) },
     run: (heatId: string, mode: ResultMode, lanes: readonly number[], accept: AcceptReading) => send({ action:'arm', heatId, mode, lanes }, accept),
   }
+}
+
+export type TrackTimer = ReturnType<typeof useTrackTimer>
+export const trackTimerKey: InjectionKey<TrackTimer> = Symbol('track timer')
+
+/** Keep one timer connection for the whole event, so it survives moving between pages and races. */
+export function provideTrackTimer() {
+  const timer = useTrackTimer()
+  provide(trackTimerKey, timer)
+  return timer
+}
+
+export function useEventTimer() {
+  return inject(trackTimerKey, null) ?? useTrackTimer()
 }

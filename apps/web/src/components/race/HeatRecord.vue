@@ -20,7 +20,8 @@ function result(run: typeof tables.runs.Type, lane: number) {
   return row.dnf ? value + ' · DNF' : value
 }
 function label(run: typeof tables.runs.Type) {
-  const source = run.source === 'timer' ? 'Timer' : 'By hand'
+  // Simulated readings are stored as timer runs; their id marks them, so they never pass for real finishes.
+  const source = run.source !== 'timer' ? 'By hand' : run.id.startsWith('sim:') ? 'Simulator' : 'Timer'
   return run.kind === 'correction' ? 'Correction' : run.kind === 'rerun' ? 'Rerun · ' + source : source
 }
 </script>

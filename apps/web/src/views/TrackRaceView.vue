@@ -4,7 +4,7 @@ import {
   chooseRun, generateSchedule, recordRun, startRace, tables,
   type DerbyStore, type RunLane,
 } from '@derby-deck/domain'
-import { useTrackTimer } from '../track-timer'
+import { useEventTimer } from '../track-timer'
 import { useRows } from '../store'
 import { messageFor, useRoster } from '../roster'
 import { scoringNames, seconds, showDate, type CrewLane } from '../race-results'
@@ -14,7 +14,7 @@ import ResultForm from '../components/race/ResultForm.vue'
 import HeatRecord from '../components/race/HeatRecord.vue'
 import '../roster.css'
 
-const props = defineProps<{ store: DerbyStore; writable: boolean; raceId: string; operator: string; savedLocally: boolean; sharing?: string }>()
+const props = defineProps<{ store: DerbyStore; writable: boolean; raceId: string; operator: string; savedLocally: boolean; sharing?: string; practice?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const store = props.store
 const { roster } = useRoster(store)
@@ -88,8 +88,10 @@ function manual(lanes: RunLane[], previousId: string|null, correction: boolean) 
     message.value = 'Heat ' + heat.number + ' recorded.'
   })
 }
-const timer = useTrackTimer()
-const timerName = computed(() => timer.kind.value === 'simulator' ? 'Simulator' : 'USB serial timer')
+const timer = useEventTimer()
+const timerName = computed(() => timer.kind.value === 'simulator' ? 'Simulator' : timer.kind.value === 'serial' ? 'USB serial timer' : 'No timer')
+const timerLabel = computed(() => timer.kind.value === 'none' ? 'No timer connected' : timerName.value + ' ' + timer.status.value)
+const simulatedRace = computed(() => timer.kind.value === 'simulator' && !props.practice)
 async function arm(heat: Heat) {
   if (!props.writable || !race.value) return
   failure.value = ''
@@ -123,12 +125,13 @@ function choose(resultId:string,expectedId:string) {
 <template>
   <div v-if="race" class="prep-workspace track-race">
     <div class="section-heading race-heading"><div><p class="muted">Race</p><h1>{{ race.name }}</h1><p>{{ race.mode === 'time' ? 'Elapsed time' : 'Finish place' }} · {{ scoringNames[race.scoring] }} · {{ heats.length }} heats</p></div>
-      <div class="actions"><button class="secondary" aria-label="Test timer" @click="open('timer')">{{ timerName }} {{ timer.status.value }}</button><button class="secondary" @click="open('schedule')">Schedule</button></div>
+      <div class="actions"><button class="secondary" aria-label="Test timer" @click="open('timer')">{{ timerLabel }}</button><button class="secondary" @click="open('schedule')">Schedule</button></div>
     </div>
     <p v-if="failure" class="notice" role="alert">{{ failure }}</p><p v-if="message" class="race-saved" role="status">{{ message }} {{ savedLocally ? 'Saved on this laptop' : 'Saving on this laptop' }}<span v-if="sharingLabel"> · {{ sharingLabel }}</span></p>
     <p v-if="timer.error.value" class="notice" role="alert">{{ timer.error.value }}</p>
     <section v-if="page === 'timer'" class="card">
-      <div class="section-heading"><div><h2>Test the timer</h2><p>{{ track?.name || 'No track selected' }} · {{ timerName }} · {{ timer.status.value }}</p></div><button class="secondary" @click="open('race')">Done</button></div>
+      <div class="section-heading"><div><h2>Test the timer</h2><p>{{ track?.name || 'No track selected' }} · {{ timerLabel }}</p></div><button class="secondary" @click="open('race')">Done</button></div>
+      <p v-if="simulatedRace" class="notice" role="status">The simulator makes up finish times. Results it records are marked Simulator in the heat record.</p>
       <div v-if="writable" class="actions"><button class="secondary" @click="timer.connectSerial()">Connect USB timer</button><button v-if="timer.status.value === 'connected'" class="secondary" @click="timer.disconnect()">Disconnect timer</button><button v-if="timer.kind.value !== 'simulator' || timer.status.value === 'disconnected'" class="secondary" @click="timer.selectSimulator()">Use simulator</button></div>
       <table><thead><tr><th>Lane</th><th>Reported time</th><th>Status</th></tr></thead><tbody><tr v-for="lane in track?.activeLanes" :key="lane"><th scope="row">{{ lane }}</th><td class="race-figure">{{ seconds(timer.report.value.find(row => row.lane === lane)?.elapsedTicks ?? null, race.precision) }}</td><td>{{ timer.report.value.some(row => row.lane === lane) ? 'Reporting' : 'No reading' }}</td></tr></tbody></table>
       <button v-if="writable" class="primary" :disabled="timer.status.value !== 'connected' || !track?.activeLanes.length" @click="timer.test(track!.activeLanes)">Test lanes</button>
@@ -146,7 +149,9 @@ function choose(resultId:string,expectedId:string) {
     </section>
     <template v-else>
       <div v-if="conflicts.length" class="notice" role="status"><strong>Conflicting results</strong><div class="actions"><button v-for="heat in conflicts" :key="heat.id" class="secondary" @click="open('record',heat)">Review heat {{ heat.number }} results</button></div></div>
-      <div v-if="timer.status.value === 'disconnected'" class="notice" role="status"><strong>{{ track?.name || 'Track' }} timer disconnected</strong><p>Check the timer connection or enter results by hand.</p><button v-if="writable" class="secondary" @click="open('timer')">Reconnect</button></div>
+      <div v-if="timer.kind.value === 'none'" class="notice" role="status"><strong>No timer connected</strong><p>Connect the {{ track?.name ? track.name + ' ' : '' }}timer to record finishes, or enter results by hand.</p><button v-if="writable" class="secondary" @click="open('timer')">Connect timer</button></div>
+      <div v-else-if="timer.status.value === 'disconnected'" class="notice" role="status"><strong>{{ track?.name || 'Track' }} timer disconnected</strong><p>Check the timer connection or enter results by hand.</p><button v-if="writable" class="secondary" @click="open('timer')">Reconnect</button></div>
+      <div v-else-if="simulatedRace" class="notice" role="status"><strong>Simulator in use</strong><p>Finish times are made up, not read from the track.</p><button v-if="writable" class="secondary" @click="open('timer')">Change timer</button></div>
       <div class="race-board">
         <section v-if="current" class="card racing-heat" data-testid="current-heat">
           <h2>Racing · Heat {{ current.number }}</h2><p class="muted">Waiting for a result</p>
