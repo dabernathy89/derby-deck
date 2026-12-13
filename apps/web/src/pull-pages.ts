@@ -22,3 +22,8 @@ export function contiguousPullPages(cursor: number) {
     return Effect.succeed({ batch, pageInfo: page.pageInfo })
   }
 }
+
+/** Event names in a pull page that this build doesn't know, which means another laptop runs a newer Derby Deck. */
+export function unknownEventNames<Metadata>(page: SyncBackend.PullResItem<Metadata>, known: (name: string) => boolean) {
+  return [...new Set(page.batch.map(item => item.eventEncoded.name).filter(name => !known(name)))]
+}

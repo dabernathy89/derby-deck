@@ -10,11 +10,15 @@ const props = defineProps<{ storeId: string }>()
 const { grant, state } = useSession(props.storeId)
 const store = shallowRef<DerbyStore>()
 const failure = ref('')
-const syncIssue = ref<'mismatch' | 'error' | ''>('')
+const syncIssue = ref<'mismatch' | 'error' | 'newer-app' | ''>('')
 const permitted = computed(() => validId.test(props.storeId) && !!grant.value?.role)
 const observer = new BroadcastChannel('derby-deck:sync:' + props.storeId)
 observer.onmessage = (message) => {
-  if (message.data === 'BackendIdMismatchError') {
+  if (message.data === 'NewerAppRequired') {
+    syncIssue.value = 'newer-app'
+  } else if (syncIssue.value === 'newer-app') {
+    return
+  } else if (message.data === 'BackendIdMismatchError') {
     syncIssue.value = 'mismatch'
   } else if (message.data === 'UnknownError' && !syncIssue.value) {
     syncIssue.value = 'error'
@@ -59,6 +63,7 @@ watch(permitted, async (allowed, _, onCleanup) => {
   <p v-else-if="failure" role="alert" class="notice">{{ failure }}</p>
   <template v-else-if="permitted && store && grant">
     <p v-if="state === 'expired'" class="notice">Sign in to resume cloud sync. <a href="/api/reauthorize" target="_blank" rel="noopener">Sign in</a></p>
+    <p v-if="syncIssue === 'newer-app'" role="alert" class="notice" data-testid="newer-app">Another laptop is using a newer version of Derby Deck, so this laptop has stopped syncing. Close every Derby Deck tab and window on this laptop, then reopen the event to update.</p>
     <p v-if="syncIssue === 'mismatch'" role="status" class="notice">Cloud history changed. Local records are retained. Keep this device available for recovery.</p>
     <EventWorkspace :store="store" :grant="grant" :sync-issue="syncIssue" :expired="state === 'expired'" @confirmed="syncIssue === 'error' && (syncIssue = '')" />
   </template>

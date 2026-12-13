@@ -21,7 +21,7 @@ import RosterView from './RosterView.vue'
 import CheckInView from './CheckInView.vue'
 import EntriesView from './EntriesView.vue'
 
-const props = defineProps<{ store: DerbyStore; grant: Grant; syncIssue: '' | 'mismatch' | 'error'; expired: boolean }>()
+const props = defineProps<{ store: DerbyStore; grant: Grant; syncIssue: '' | 'mismatch' | 'error' | 'newer-app'; expired: boolean }>()
 const emit = defineEmits<{ confirmed: [] }>()
 const event = useRows(props.store, tables.events.first())
 const races = useRows(props.store, tables.races)
@@ -32,6 +32,7 @@ const section = computed(() => String(route.params.section || 'setup'))
 const selectedRace = computed(() => races.value.find(r => r.id === route.query.race) ?? races.value[0])
 const rehearsal = computed(() => event.value?.kind === 'rehearsal' && !route.params.section)
 const writable = computed(() => props.grant.role === 'operator')
+const appVersion = __APP_VERSION__
 const groups = ['Event', 'Races', 'Show', 'Results'] as const
 const availableGroups = computed(() => groups.filter(group => group !== 'Races' || races.value.length > 0))
 const menu = ref(false)
@@ -73,7 +74,7 @@ const resultLinks = [['standings','Standings'],['awards','Awards'],['export','Ex
 const currentTitle = computed(() => [...eventLinks,...resultLinks,['displays','Displays']].find(([key]) => key === section.value)?.[1] ?? selectedRace.value?.name ?? 'Event')
 const { localStatus, cloudStatus, refreshLocal, confirmed } = useRaceStatus(props.store, () => emit('confirmed'))
 const receiptStatus = useResultReceipts(props.store, computed(()=>writable.value && !!event.value && event.value.kind!=='rehearsal'), localStatus)
-const sharing = computed(() => props.expired ? 'Sign in to share results' : props.syncIssue === 'mismatch' ? 'Cloud history changed' : props.syncIssue ? 'Sync needs attention' : cloudStatus.value)
+const sharing = computed(() => props.expired ? 'Sign in to share results' : props.syncIssue === 'newer-app' ? 'Update Derby Deck on this laptop' : props.syncIssue === 'mismatch' ? 'Cloud history changed' : props.syncIssue ? 'Sync needs attention' : cloudStatus.value)
 const publishedRevision = computed(()=>sharing.value==='Synced' ? confirmed.value : null)
 const {error:displayError} = useDisplayPresenter(props.store,writable,publishedRevision,assignment=>makeDisplayFrame(props.store,assignment))
 watch(() => route.fullPath, () => { menu.value = false; statusOpen.value = false; void focusPage() })
@@ -104,7 +105,7 @@ async function copy() {
       <div v-if="statusOpen" class="sync-panel card">
         <h2>Device status</h2><p v-if="displayError" class="notice" role="status">{{ displayError }}</p><p data-testid="sync-status" role="status">{{ localStatus }} · {{ sharing }}</p>
         <p v-if="receiptStatus" data-testid="peer-receipts">{{ receiptStatus }}</p>
-        <Readiness :role="grant.role" /><p v-if="!writable">View only</p>
+        <Readiness :role="grant.role" /><p v-if="!writable">View only</p><p class="muted" data-testid="app-version">Derby Deck version {{ appVersion }}</p>
         <button class="secondary" @click="copy">Copy event link</button><p role="status">{{ copied }}</p>
       </div>
     </header>
